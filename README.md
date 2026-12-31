@@ -13,10 +13,10 @@
 <div align="center">
 <table>
   <tr>
-    <td><img src="assets/ss1.jpg" width="160" alt="Home: a tree of green rings above a count of 41 days" /></td>
-    <td><img src="assets/ss2.jpg" width="160" alt="Touching a ring shows its day and date" /></td>
-    <td><img src="assets/ss3.jpg" width="160" alt="Craving mode: breathing rings and a countdown" /></td>
-    <td><img src="assets/ss4.jpg" width="160" alt="After a craving: how strong it was and what set it off" /></td>
+    <td><img src="assets/home.jpg" width="160" alt="Home: a tree of green rings above a count of 41 days" /></td>
+    <td><img src="assets/ring.jpg" width="160" alt="Touching a ring shows its day and date" /></td>
+    <td><img src="assets/craving.jpg" width="160" alt="Craving mode: breathing rings and a countdown" /></td>
+    <td><img src="assets/beaten.jpg" width="160" alt="After a craving: how strong it was and what set it off" /></td>
   </tr>
 </table>
 </div>
