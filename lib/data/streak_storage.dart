@@ -134,7 +134,8 @@ class StreakStorage {
     try {
       relapses = _prefs.getStringList(_kLegacyRelapses) ?? const [];
     } catch (_) {
-      relapses = const [];
+      // Not a list any more. Keep whatever is there as one damaged entry.
+      relapses = ['${_prefs.get(_kLegacyRelapses)}'];
     }
     return jsonEncode({
       'habit': _decodeOrRaw(habit),

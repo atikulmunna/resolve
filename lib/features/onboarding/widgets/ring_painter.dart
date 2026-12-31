@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../theme/app_colors.dart';
 
 /// The 60-second circular progress ring (Design Spec §2.6 / SRS §6.2).

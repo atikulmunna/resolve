@@ -1,0 +1,112 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../theme/app_colors.dart';
+import '../../theme/app_typography.dart';
+
+enum HomeAction { journey, edit, settings, relapse }
+
+enum SettingsAction { alerts, newHabit, saveBackup, restoreBackup }
+
+/// The (⋯) menu: the user's own reason, then where they can go.
+Future<HomeAction?> showHomeMenu(BuildContext context, {String? why}) {
+  final reason = why?.trim() ?? '';
+  return _showMenu(
+    context,
+    heading: reason.isEmpty ? null : '“$reason”',
+    items: const [
+      (HomeAction.journey, 'Journey', null),
+      (HomeAction.edit, 'Edit habit', null),
+      (HomeAction.settings, 'Settings', null),
+      (HomeAction.relapse, 'Log a relapse', null),
+    ],
+    serious: HomeAction.relapse,
+  );
+}
+
+Future<SettingsAction?> showSettingsMenu(
+  BuildContext context, {
+  required bool alertsOn,
+}) {
+  return _showMenu(
+    context,
+    heading: 'Settings',
+    items: [
+      (SettingsAction.alerts, 'Milestone alerts', alertsOn ? 'On' : 'Off'),
+      (SettingsAction.saveBackup, 'Save a backup', null),
+      (SettingsAction.restoreBackup, 'Restore a backup', null),
+      (SettingsAction.newHabit, 'Start a new habit', null),
+    ],
+  );
+}
+
+Future<T?> _showMenu<T>(
+  BuildContext context, {
+  required String? heading,
+  required List<(T, String, String?)> items,
+  T? serious,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: AppColors.sheet,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (heading != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+                child: Text(
+                  heading,
+                  style: AppType.groteskStyle(
+                    size: 19,
+                    weight: 500,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            for (final (value, label, state) in items)
+              InkWell(
+                onTap: () => Navigator.of(context).pop(value),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: AppType.groteskStyle(
+                            size: 17,
+                            weight: 500,
+                            color: value == serious
+                                ? AppColors.coral
+                                : const Color(0xCCFFFFFF),
+                          ),
+                        ),
+                      ),
+                      if (state != null)
+                        Text(
+                          state,
+                          style: AppType.groteskStyle(
+                            size: 16,
+                            color: const Color(0x99FFFFFF),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    ),
+  );
+}

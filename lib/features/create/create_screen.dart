@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/streak.dart';
@@ -68,15 +68,15 @@ class _CreateScreenState extends State<CreateScreen> {
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF0C1512),
+          backgroundColor: AppColors.toast,
           duration: const Duration(seconds: 10),
           persist: false,
           content: Text(
             'New clock started.',
-            style: AppType.groteskStyle(size: 13, color: AppColors.textHi),
+            style: AppType.groteskStyle(size: 15),
           ),
           action: SnackBarAction(
-            label: 'UNDO',
+            label: 'Undo',
             textColor: AppColors.emerald400,
             onPressed: () => store.restore(oldHabit, oldRelapses),
           ),
@@ -97,9 +97,9 @@ class _CreateScreenState extends State<CreateScreen> {
       context,
       title: 'Replace your current habit?',
       message: 'This ends your $streak streak on “${habit.name}” and erases '
-          '$log. To keep a copy, export a backup from the menu first.',
-      confirmLabel: 'REPLACE',
-      cancelLabel: 'KEEP MY STREAK',
+          '$log. To keep a copy, save a backup in Settings first.',
+      confirmLabel: 'Replace',
+      cancelLabel: 'Keep my streak',
     );
   }
 

@@ -1,13 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Slide-up overlay route used by Create and Journey (Design Spec §3.3/§3.5,
 /// motion `slideUp` 0.34s cubic-bezier(.2,.8,.2,1)). Presents [child]
-/// full-screen over Home; popping slides it back down.
+/// full-screen over Home; popping slides it back down. Opaque, so Home stops
+/// drawing while it is covered.
 class SlideUpRoute<T> extends PageRouteBuilder<T> {
   SlideUpRoute({required Widget child})
       : super(
-          opaque: false,
-          barrierColor: Colors.transparent,
           transitionDuration: const Duration(milliseconds: 340),
           reverseTransitionDuration: const Duration(milliseconds: 300),
           pageBuilder: (_, _, _) => child,

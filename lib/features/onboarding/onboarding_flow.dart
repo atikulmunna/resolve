@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/habit_store.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
-import '../home/widgets/ambient_orbs.dart';
+import 'widgets/ambient_orbs.dart';
 import 'widgets/brand_mark.dart';
 import 'widgets/ignition_mark.dart';
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Design tokens - colors. Mirrors Design Spec §1.1.
 /// AMOLED discipline: backgrounds are true black; color is spent only on
@@ -32,6 +32,7 @@ abstract final class AppColors {
   // Coral-leaning red: separates from emerald on luminance, not just hue, so
   // relapse/alive stays legible under red-green colorblindness.
   static const Color danger400 = Color(0xFFFB7185); // "Crushed" / relapse value
+  static const Color coral = Color(0xFFFF8A98); // relapse text on Home
   static const Color relapseScar = Color(0xFFEF4444); // pulse scar dot
 
   // Warn / neutral moods
@@ -39,6 +40,8 @@ abstract final class AppColors {
   static const Color neutralMood = Color(0xFF93A29B); // "Okay"
 
   // Surfaces & hairlines
+  static const Color sheet = Color(0xFF07130F); // menus and dialogs
+  static const Color toast = Color(0xFF12241D); // short messages
   static const Color cardFill = Color(0x08FFFFFF); // rgba(255,255,255,.03)
   static const Color hairline = Color(0x12FFFFFF); // ~rgba(255,255,255,.07)
   static const Color hairlineSoft = Color(0x0FFFFFFF); // ~.06

@@ -21,6 +21,7 @@ Habit _habit({String name = 'No Social Media', DateTime? startedAt}) => Habit(
       name: name,
       why: 'My evenings',
       startedAt: startedAt ?? _start,
+      treeSeed: 7,
       bestStreakMs: 123456,
       successRate: 94,
       celebratedMilestones: const {30},
@@ -151,7 +152,8 @@ void main() {
     final now = _start.add(const Duration(days: 29, hours: 5));
 
     test('counts the first streak while it is still running', () {
-      final habit = Habit(id: 'h', name: 'n', startedAt: _start);
+      final habit =
+          Habit(id: 'h', name: 'n', startedAt: _start, treeSeed: 7);
       expect(
         habit.bestMs(now: now),
         const Duration(days: 29, hours: 5).inMilliseconds,
@@ -161,8 +163,28 @@ void main() {
     test('keeps a longer earlier streak', () {
       final best = const Duration(days: 31).inMilliseconds;
       final habit =
-          Habit(id: 'h', name: 'n', startedAt: _start, bestStreakMs: best);
+          Habit(
+            id: 'h',
+            name: 'n',
+            startedAt: _start,
+            treeSeed: 7,
+            bestStreakMs: best,
+          );
       expect(habit.bestMs(now: now), best);
     });
+  });
+
+  test('an unreadable 1.0 relapse list is reported and kept, not dropped',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      _legacyHabit: jsonEncode(_habit().toJson()),
+      _legacyRelapses: 'not a list',
+    });
+    final storage = await StreakStorage.open();
+    final loaded = storage.load();
+    expect(loaded.status, LoadStatus.recovered);
+    expect(loaded.habit?.startedAt, _start);
+    await storage.save(loaded.habit!, loaded.relapses);
+    expect(storage.damagedDocument, contains('not a list'));
   });
 }

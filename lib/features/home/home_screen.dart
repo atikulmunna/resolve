@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import '../../core/format.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../core/milestones.dart';
+import '../../core/notifications.dart';
 import '../../core/streak.dart';
 import '../../core/transitions.dart';
 import '../../core/widget_bridge.dart';
@@ -18,24 +20,18 @@ import '../craving/craving_screen.dart';
 import '../create/create_screen.dart';
 import '../journey/journey_screen.dart';
 import '../relapse/relapse_sheet.dart';
-import 'widgets/ambient_orbs.dart';
-import 'widgets/craving_button.dart';
-import 'widgets/glass_dial.dart';
-import 'widgets/header_menu.dart';
-import 'widgets/home_header.dart';
-import 'widgets/milestone_track.dart';
-import 'widgets/relapse_pill.dart';
-import 'widgets/stat_chips.dart';
-import 'widgets/streak_pulse.dart';
-import 'widgets/tab_bar.dart';
-import 'widgets/units_row.dart';
+import 'home_menu.dart';
+import 'readout.dart';
+import 'rings/tree.dart';
+import 'rings/tree_view.dart';
 
-/// Home / Timer screen (Design Spec §3.1). Owns the single master animation
-/// clock: one repeating [AnimationController] that triggers a repaint each
-/// frame. Every animated child reads `now()` off it, so the timer, ring, and
-/// pulse are always `now() - startedAt` - never a counter - and stay correct
-/// after backgrounding (NFR-1..3). The clock is paused when the app leaves the
-/// foreground to save battery (NFR-2 / FR-8.6).
+/// Home: the Growth Rings (Design Spec §2A). The tree, the time, one line of
+/// text and one button; everything else is behind the menu.
+///
+/// Owns the single animation clock: a repeating controller that only says
+/// "draw again". Every value is read from the wall clock as
+/// `now() - startedAt`, so it is right after backgrounding, force-quit or a
+/// reboot. The clock stops when the app leaves the foreground.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.store});
 
@@ -47,37 +43,60 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _clock;
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
 
-  /// Guards against re-presenting while a celebration route is already up.
+  /// Guards against re-presenting while a celebration is already up.
   bool _celebrating = false;
+
+  TreePick? _pick;
+
+  // After a relapse, the finished streak stays on screen until its scar opens.
+  late DateTime _startedAt;
+  late int _relapseCount;
+  ({Streak streak, List<Relapse> relapses})? _finished;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Duration is irrelevant - the controller is only a per-frame repaint
-    // signal; all values are computed from wall-clock time on each tick.
-    _clock = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 1),
-    )..repeat();
-    // The same clock detects milestone crossings (FR-4.2).
-    _clock.addListener(_maybeCelebrate);
-
-    if (widget.store.loadStatus == LoadStatus.recovered) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _toast(
-          'Some saved data was damaged. Your streak was recovered, but a recent '
-          'change may be missing.',
-        ),
-      );
-    }
+    // Read now, not on first use: by then a relapse would have changed them.
+    _startedAt = widget.store.habit.startedAt;
+    _relapseCount = widget.store.relapseCount;
+    widget.store.addListener(_onStore);
+    _clock
+      ..addListener(_maybeCelebrate)
+      ..repeat();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _greet());
   }
 
-  /// Auto-present the celebration the first time the live streak crosses a
-  /// milestone this streak. `markCelebrated` persists the fire so it never
-  /// repeats; a relapse clears the set and re-arms them (FR-4.4).
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.store.removeListener(_onStore);
+    _clock.dispose();
+    super.dispose();
+  }
+
+  void _onStore() {
+    final store = widget.store;
+    final habit = store.habit;
+    if (store.relapseCount == _relapseCount + 1 &&
+        store.relapses.first.at == habit.startedAt) {
+      _finished = (
+        streak: Streak.since(_startedAt, now: habit.startedAt),
+        relapses: store.relapses.sublist(1),
+      );
+    }
+    _startedAt = habit.startedAt;
+    _relapseCount = store.relapseCount;
+    setState(() {});
+  }
+
+  /// Present the celebration the first time the live streak crosses a
+  /// milestone. `markCelebrated` saves that it fired; a relapse re-arms them.
   void _maybeCelebrate() {
     if (_celebrating || !mounted) return;
     final habit = widget.store.habit;
@@ -86,8 +105,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (days >= m && !habit.celebratedMilestones.contains(m)) {
         _celebrating = true;
         widget.store.markCelebrated(m);
-        showCelebration(context, m)
-            .whenComplete(() => _celebrating = false);
+        showCelebration(context, m).whenComplete(() => _celebrating = false);
         break;
       }
     }
@@ -99,59 +117,112 @@ class _HomeScreenState extends State<HomeScreen>
       if (!_clock.isAnimating) _clock.repeat();
     } else {
       _clock.stop();
-      // Leaving the foreground: refresh the widget so its day count is current
-      // next time the user looks at the home screen.
+      // Keep the home-screen widget current for the next time it is seen.
       WidgetBridge.save(widget.store.habit);
     }
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _clock.dispose();
-    super.dispose();
-  }
-
-  void _openCreate() {
-    Navigator.of(context).push(
-      SlideUpRoute(child: CreateScreen(store: widget.store)),
-    );
-  }
-
-  void _openEdit() {
-    final habit = widget.store.habit;
-    Navigator.of(context).push(
-      SlideUpRoute(
-        child: CreateScreen(
-          store: widget.store,
-          edit: true,
-          initialName: habit.name,
-          initialWhy: habit.why,
-        ),
-      ),
-    );
-  }
-
-  void _openMenu() {
-    showHeaderMenu(
+  Future<void> _greet() async {
+    if (widget.store.loadStatus == LoadStatus.recovered) {
+      _toast(
+        'Some saved data was damaged. Your streak was recovered, but a recent '
+        'change may be missing.',
+      );
+      return;
+    }
+    // Ask about alerts once, after the first ring has closed. By then the
+    // question means something, and it never stands in front of the first launch.
+    final store = widget.store;
+    if (!store.isPersisted || Streak.since(store.habit.startedAt).days < 1) {
+      return;
+    }
+    final alerts = NotificationService.instance;
+    if (!await alerts.shouldOffer() || !mounted || _celebrating) return;
+    await alerts.markOffered();
+    if (!mounted) return;
+    final yes = await showConfirmDialog(
       context,
-      why: widget.store.habit.why,
-      onEdit: _openEdit,
-      onReset: _openRelapse,
-      onExport: _exportBackup,
-      onImport: _importBackup,
+      title: 'Hear about your milestones?',
+      message:
+          'Resolve can send one notification when you reach a milestone. '
+          'Nothing else.',
+      confirmLabel: 'Yes, tell me',
+      cancelLabel: 'No thanks',
+      destructive: false,
     );
+    if (yes) await alerts.requestPermission();
   }
 
-  Future<void> _exportBackup() async {
-    try {
-      await Backup.share(widget.store.habit, widget.store.relapses);
-    } catch (_) {
-      _toast("Couldn't export the backup.");
+  Future<void> _openMenu() async {
+    final action = await showHomeMenu(context, why: widget.store.habit.why);
+    if (!mounted) return;
+    switch (action) {
+      case HomeAction.journey:
+        _push(JourneyScreen(store: widget.store));
+      case HomeAction.edit:
+        final habit = widget.store.habit;
+        _push(
+          CreateScreen(
+            store: widget.store,
+            edit: true,
+            initialName: habit.name,
+            initialWhy: habit.why,
+          ),
+        );
+      case HomeAction.settings:
+        await _openSettings();
+      case HomeAction.relapse:
+        await showRelapseSheet(context, widget.store);
+      case null:
+        break;
     }
   }
 
-  Future<void> _importBackup() async {
+  Future<void> _openSettings() async {
+    final alertsOn = await NotificationService.instance.isAllowed();
+    if (!mounted) return;
+    final action = await showSettingsMenu(context, alertsOn: alertsOn);
+    if (!mounted) return;
+    switch (action) {
+      case SettingsAction.alerts:
+        await _changeAlerts(alertsOn);
+      case SettingsAction.newHabit:
+        _push(CreateScreen(store: widget.store));
+      case SettingsAction.saveBackup:
+        await _saveBackup();
+      case SettingsAction.restoreBackup:
+        await _restoreBackup();
+      case null:
+        break;
+    }
+  }
+
+  void _push(Widget screen) =>
+      Navigator.of(context).push(SlideUpRoute(child: screen));
+
+  Future<void> _changeAlerts(bool on) async {
+    if (on) {
+      _toast('To turn alerts off, use the Resolve page in Android settings.');
+      return;
+    }
+    final allowed = await NotificationService.instance.requestPermission();
+    _toast(
+      allowed
+          ? 'Milestone alerts are on.'
+          : 'Android is blocking alerts. Allow notifications for Resolve in '
+                'Android settings.',
+    );
+  }
+
+  Future<void> _saveBackup() async {
+    try {
+      await Backup.share(widget.store.habit, widget.store.relapses);
+    } catch (_) {
+      _toast("Couldn't save the backup.");
+    }
+  }
+
+  Future<void> _restoreBackup() async {
     final ({Habit habit, List<Relapse> relapses})? data;
     try {
       data = await Backup.pickAndDecode();
@@ -164,20 +235,18 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (data == null || !mounted) return; // cancelled
 
-    if (!await _confirmImport() || !mounted) return;
-
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Restore this backup?',
+      message:
+          'This replaces your current streak and entire relapse history. '
+          'It cannot be undone.',
+      confirmLabel: 'Restore',
+    );
+    if (!confirmed || !mounted) return;
     widget.store.restore(data.habit, data.relapses);
     _toast('Backup restored.');
   }
-
-  /// Destructive-action confirm: importing replaces the current streak + log.
-  Future<bool> _confirmImport() => showConfirmDialog(
-        context,
-        title: 'Restore this backup?',
-        message: 'This replaces your current streak and entire relapse history. '
-            'It cannot be undone.',
-        confirmLabel: 'RESTORE',
-      );
 
   void _toast(String message) {
     if (!mounted) return;
@@ -186,128 +255,121 @@ class _HomeScreenState extends State<HomeScreen>
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF0C1512),
-          content: Text(
-            message,
-            style: AppType.groteskStyle(size: 13, color: AppColors.textHi),
-          ),
+          backgroundColor: AppColors.toast,
+          content: Text(message, style: AppType.groteskStyle(size: 15)),
         ),
       );
   }
 
-  void _openRelapse() => showRelapseSheet(context, widget.store);
-
-  void _openCraving() => showCraving(context, widget.store);
-
-  void _openJourney() {
-    Navigator.of(context).push(
-      SlideUpRoute(child: JourneyScreen(store: widget.store)),
-    );
+  Reading _read() {
+    final store = widget.store;
+    if (_pick case final pick?) {
+      return pickReading(pick, currentAttempt: store.relapseCount);
+    }
+    if (_finished case final finished?) {
+      return liveReading(finished.streak, finished.relapses);
+    }
+    return liveReading(Streak.since(store.habit.startedAt), store.relapses);
   }
 
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
+    final habit = store.habit;
     return Scaffold(
       backgroundColor: AppColors.black,
-      body: DecoratedBox(
-        // Home ambient gradient (radial, top-center).
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -1),
-            radius: 1.2,
-            colors: AppColors.ambient,
-            stops: [0.0, 0.44, 1.0],
-          ),
+      // A bottom bar, so messages float above the button instead of over it.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+          child: _cravingButton(),
         ),
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Expanded(
-                child: AnimatedBuilder(
-                  animation: store,
-                  builder: (context, _) {
-                    final habit = store.habit;
-                    return Stack(
-                      children: [
-                        AmbientOrbs(clock: _clock),
-                        ListView(
-                          padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
-                          physics: const BouncingScrollPhysics(),
-                          children: [
-                            const SizedBox(height: 4),
-                            HomeHeader(name: habit.name, onMenu: _openMenu),
-                            const SizedBox(height: 14),
-                            Center(
-                              child: GlassDial(
-                                startedAt: habit.startedAt,
-                                clock: _clock,
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-                            Center(
-                              child: UnitsRow(
-                                startedAt: habit.startedAt,
-                                clock: _clock,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Center(
-                              child: CravingButton(
-                                clock: _clock,
-                                onTap: _openCraving,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            StreakPulse(
-                              clock: _clock,
-                              relapses: store.relapses,
-                            ),
-                            const SizedBox(height: 14),
-                            MilestoneTrack(
-                              startedAt: habit.startedAt,
-                              clock: _clock,
-                              onPreview: (m) => showCelebration(context, m),
-                            ),
-                            const SizedBox(height: 22),
-                            _quote(),
-                            const SizedBox(height: 26),
-                            StatChips(
-                              clock: _clock,
-                              bestStreak: () => Fmt.dh(habit.bestMs()),
-                              relapses: store.relapseCount,
-                              successRate: habit.successRate,
-                            ),
-                            const SizedBox(height: 18),
-                            RelapsePill(onTap: _openRelapse),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      habit.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.groteskStyle(
+                        size: 18,
+                        weight: 500,
+                        color: const Color(0xD9FFFFFF),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _openMenu,
+                    tooltip: 'Menu',
+                    iconSize: 26,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: const Icon(
+                      Icons.more_horiz,
+                      color: Color(0xCCFFFFFF),
+                    ),
+                  ),
+                ],
               ),
-              GlassTabBar(onNew: _openCreate, onJourney: _openJourney),
-            ],
-          ),
+            ),
+            Expanded(
+              child: TreeView(
+                habit: habit,
+                relapses: store.relapses,
+                clock: _clock,
+                onPick: (pick) => setState(() => _pick = pick),
+                onScarOpened: () {
+                  if (mounted) setState(() => _finished = null);
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+              child: SizedBox(
+                width: double.infinity,
+                child: Readout(clock: _clock, read: _read),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _quote() {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 296),
-        child: Text(
-          '“Discipline is choosing between what you want now '
-          'and what you want most.”',
-          textAlign: TextAlign.center,
-          style: AppType.groteskStyle(
-            size: 13.5,
-            color: AppColors.textMute,
-            height: 1.55,
+  Widget _cravingButton() {
+    return Material(
+      color: const Color(0xFF0C2F23),
+      borderRadius: BorderRadius.circular(30),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showCraving(context, widget.store),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          // As tall as its text needs. Without the factor it would fill the
+          // screen.
+          child: Center(
+            heightFactor: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: Text(
+                "I'm having a craving",
+                textAlign: TextAlign.center,
+                style: AppType.groteskStyle(
+                  size: 18,
+                  weight: 600,
+                  color: AppColors.emerald300,
+                ),
+              ),
+            ),
           ),
         ),
       ),

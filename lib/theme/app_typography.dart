@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 
 /// Design tokens - typography. Mirrors Design Spec §1.2.
@@ -32,13 +32,15 @@ abstract final class AppType {
     );
   }
 
-  /// Space Grotesk - precise, tabular feel. All numerals and body copy.
+  /// Space Grotesk - all numerals and body copy. Pass [tabular] for digits that
+  /// change while on screen, so they keep their width.
   static TextStyle groteskStyle({
     required double size,
     double weight = 400,
     double letterSpacing = 0,
     Color color = AppColors.textHi,
     double? height,
+    bool tabular = false,
   }) {
     return TextStyle(
       fontFamily: grotesk,
@@ -48,6 +50,7 @@ abstract final class AppType {
       letterSpacing: letterSpacing,
       color: color,
       height: height,
+      fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
     );
   }
 

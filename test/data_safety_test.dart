@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resolve/app.dart';
 import 'package:resolve/data/habit_store.dart';
@@ -7,6 +7,8 @@ import 'package:resolve/features/home/home_screen.dart';
 import 'package:resolve/features/onboarding/onboarding_flow.dart';
 import 'package:resolve/features/recovery/recovery_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_notifications.dart';
 
 /// The app animates forever, so step through time instead of settling.
 Future<void> _advance(WidgetTester tester) async {
@@ -23,11 +25,18 @@ void _phoneSize(WidgetTester tester) {
 
 Future<HabitStore> _submitNewHabit(WidgetTester tester) async {
   _phoneSize(tester);
+  fakeNotifications(); // Settings shows whether alerts are on
   final store = HabitStore.sample();
   await tester.pumpWidget(ResolveApp(store: store));
   await _advance(tester);
-  await tester.tap(find.text('NEW'));
-  await _advance(tester);
+  for (final step in [
+    find.byIcon(Icons.more_horiz),
+    find.text('Settings'),
+    find.text('Start a new habit'),
+  ]) {
+    await tester.tap(step);
+    await _advance(tester);
+  }
   await tester.enterText(find.byType(TextField).first, 'No Smoking');
   await tester.pump();
   await tester.tap(find.text('START THE CLOCK'));
@@ -43,7 +52,7 @@ void main() {
     expect(find.textContaining('3 logged relapses'), findsOneWidget);
     expect(store.relapseCount, 3, reason: 'nothing is erased before the answer');
 
-    await tester.tap(find.text('KEEP MY STREAK'));
+    await tester.tap(find.text('Keep my streak'));
     await _advance(tester);
     expect(store.habit.name, 'No Social Media');
     expect(store.relapseCount, 3);
@@ -53,12 +62,12 @@ void main() {
     final store = await _submitNewHabit(tester);
     final before = HabitStore.sample().habit;
 
-    await tester.tap(find.text('REPLACE'));
+    await tester.tap(find.text('Replace'));
     await _advance(tester);
     expect(store.habit.name, 'No Smoking');
     expect(store.relapseCount, 0);
 
-    await tester.tap(find.text('UNDO'));
+    await tester.tap(find.text('Undo'));
     await _advance(tester);
     expect(store.habit.name, 'No Social Media');
     expect(store.relapseCount, 3);

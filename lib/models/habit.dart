@@ -13,6 +13,7 @@ class Habit {
     required this.name,
     this.why,
     required this.startedAt,
+    required this.treeSeed,
     this.bestStreakMs = 0,
     this.successRate = 100,
     this.celebratedMilestones = const {},
@@ -24,6 +25,10 @@ class Habit {
 
   /// Current streak origin (UTC, millisecond precision).
   final DateTime startedAt;
+
+  /// Gives this habit's tree its own outline. Set when the habit is created and
+  /// never changed, so the tree keeps its shape through relapses and edits.
+  final int treeSeed;
 
   /// Longest finished streak across attempts, in milliseconds. See [bestMs].
   final int bestStreakMs;
@@ -53,6 +58,7 @@ class Habit {
       name: name ?? this.name,
       why: why ?? this.why,
       startedAt: startedAt ?? this.startedAt,
+      treeSeed: treeSeed,
       bestStreakMs: bestStreakMs ?? this.bestStreakMs,
       successRate: successRate ?? this.successRate,
       celebratedMilestones: celebratedMilestones ?? this.celebratedMilestones,
@@ -60,25 +66,30 @@ class Habit {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'why': why,
-        'startedAt': startedAt.toUtc().toIso8601String(),
-        'bestStreakMs': bestStreakMs,
-        'successRate': successRate,
-        'celebratedMilestones': celebratedMilestones.toList(),
-      };
+    'id': id,
+    'name': name,
+    'why': why,
+    'startedAt': startedAt.toUtc().toIso8601String(),
+    'treeSeed': treeSeed,
+    'bestStreakMs': bestStreakMs,
+    'successRate': successRate,
+    'celebratedMilestones': celebratedMilestones.toList(),
+  };
 
-  factory Habit.fromJson(Map<String, dynamic> json) => Habit(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        why: json['why'] as String?,
-        startedAt: DateTime.parse(json['startedAt'] as String).toUtc(),
-        bestStreakMs: json['bestStreakMs'] as int? ?? 0,
-        successRate: json['successRate'] as int? ?? 100,
-        celebratedMilestones: {
-          for (final m in (json['celebratedMilestones'] as List? ?? []))
-            m as int,
-        },
-      );
+  factory Habit.fromJson(Map<String, dynamic> json) {
+    final startedAt = DateTime.parse(json['startedAt'] as String).toUtc();
+    return Habit(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      why: json['why'] as String?,
+      startedAt: startedAt,
+      // Data from 1.0 has no seed: take one now, and it is saved from then on.
+      treeSeed: json['treeSeed'] as int? ?? startedAt.millisecondsSinceEpoch,
+      bestStreakMs: json['bestStreakMs'] as int? ?? 0,
+      successRate: json['successRate'] as int? ?? 100,
+      celebratedMilestones: {
+        for (final m in (json['celebratedMilestones'] as List? ?? [])) m as int,
+      },
+    );
+  }
 }

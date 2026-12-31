@@ -3,7 +3,6 @@ import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
-    id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -19,7 +18,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.app.resolve"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // needed by flutter_local_notifications
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -29,8 +28,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+    buildFeatures {
+        resValues = true
     }
 
     defaultConfig {
@@ -61,6 +60,11 @@ android {
             applicationIdSuffix = ".demo"
             resValue("string", "app_name", "Resolve Demo")
         }
+        // Installs beside the real app, never over it.
+        maybeCreate("profile").apply {
+            applicationIdSuffix = ".demo"
+            resValue("string", "app_name", "Resolve Demo")
+        }
         release {
             // Use the real upload key when key.properties is present; otherwise
             // fall back to debug signing so local `flutter run --release` works.
@@ -70,6 +74,12 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

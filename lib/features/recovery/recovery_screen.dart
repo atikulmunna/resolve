@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/backup.dart';
 import '../../data/habit_store.dart';
@@ -73,7 +73,7 @@ class RecoveryScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'Nothing has been deleted. The saved file is still on this phone, '
-            'but part of it is damaged. If you have a backup, import it to '
+            'but part of it is damaged. If you have a backup, restore it to '
             'carry on where you were.',
             style: AppType.groteskStyle(
               size: 15,
@@ -88,7 +88,7 @@ class RecoveryScreen extends StatelessWidget {
         child: Column(
           children: [
             PrimaryButton(
-              label: 'IMPORT A BACKUP',
+              label: 'RESTORE A BACKUP',
               onTap: () => _import(context),
             ),
             const SizedBox(height: 6),

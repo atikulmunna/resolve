@@ -36,6 +36,10 @@ class HabitStore extends ChangeNotifier {
   /// The saved data that couldn't be read, kept so it can be exported.
   String? get damagedDocument => _storage?.damagedDocument;
 
+  /// False for in-memory stores (tests and previews), which must not reach the
+  /// platform.
+  bool get isPersisted => _storage != null;
+
   /// Whether a habit has been created yet. False on first launch → the app
   /// shows onboarding instead of Home.
   bool get isConfigured => _habit != null;
@@ -99,11 +103,13 @@ class HabitStore extends ChangeNotifier {
   /// no celebrated milestones. Keeps the same habitId so downstream data stays
   /// keyed consistently (SRS §7).
   void createHabit({required String name, String? why}) {
+    final now = DateTime.now().toUtc();
     _habit = Habit(
-      id: _habit?.id ?? 'habit-${DateTime.now().microsecondsSinceEpoch}',
+      id: _habit?.id ?? 'habit-${now.microsecondsSinceEpoch}',
       name: name,
       why: (why != null && why.trim().isEmpty) ? null : why?.trim(),
-      startedAt: DateTime.now().toUtc(),
+      startedAt: now,
+      treeSeed: now.millisecondsSinceEpoch,
       bestStreakMs: 0,
       successRate: 100,
       celebratedMilestones: const {},
@@ -127,6 +133,7 @@ class HabitStore extends ChangeNotifier {
       name: name.trim(),
       why: (w == null || w.isEmpty) ? null : w,
       startedAt: current.startedAt,
+      treeSeed: current.treeSeed,
       bestStreakMs: current.bestStreakMs,
       successRate: current.successRate,
       celebratedMilestones: current.celebratedMilestones,
@@ -210,6 +217,7 @@ class HabitStore extends ChangeNotifier {
       name: 'No Social Media',
       why: 'Reclaim my attention and my evenings.',
       startedAt: now.subtract(const Duration(days: 12, hours: 4, minutes: 37)),
+      treeSeed: 29,
       bestStreakMs: (const Duration(days: 18, hours: 5)).inMilliseconds,
       successRate: 93,
     );

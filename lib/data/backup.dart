@@ -69,9 +69,11 @@ class Backup {
     final stamp = DateTime.now().toIso8601String().split('T').first; // yyyy-MM-dd
     final file = File('${dir.path}/$name-$stamp.json');
     await file.writeAsString(content);
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'application/json')],
-      subject: subject,
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'application/json')],
+        subject: subject,
+      ),
     );
   }
 
@@ -79,19 +81,9 @@ class Backup {
   /// picker was cancelled; throws [FormatException] on an unreadable file.
   static Future<({Habit habit, List<Relapse> relapses})?> pickAndDecode() async {
     // FileType.any (not custom/json): Android's document picker is unreliable
-    // filtering on a .json extension. We load the bytes and validate ourselves.
-    final result = await FilePicker.platform.pickFiles(withData: true);
-    if (result == null || result.files.isEmpty) return null;
-
-    final picked = result.files.single;
-    final String content;
-    if (picked.bytes != null) {
-      content = utf8.decode(picked.bytes!);
-    } else if (picked.path != null) {
-      content = await File(picked.path!).readAsString();
-    } else {
-      throw const FormatException('Could not read the selected file.');
-    }
-    return decode(content);
+    // filtering on a .json extension, so we validate the content ourselves.
+    final picked = await FilePicker.pickFile();
+    if (picked == null) return null;
+    return decode(utf8.decode(await picked.readAsBytes()));
   }
 }

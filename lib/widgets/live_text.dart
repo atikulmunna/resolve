@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Text that follows the shared [clock] but only rebuilds when the string
 /// actually changes, instead of on every frame.

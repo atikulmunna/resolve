@@ -1,9 +1,9 @@
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/phase.dart';
 import '../../../theme/app_colors.dart';
-import '../../home/widgets/ring_painter.dart';
+import 'ring_painter.dart';
 
 /// The Resolve brand mark used on the onboarding screens: a breathing emerald
 /// halo, a translucent glass disc, a sweeping 60-second-style ring, and the
