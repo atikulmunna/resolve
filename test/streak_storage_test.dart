@@ -23,7 +23,6 @@ Habit _habit({String name = 'No Social Media', DateTime? startedAt}) => Habit(
       startedAt: startedAt ?? _start,
       treeSeed: 7,
       bestStreakMs: 123456,
-      successRate: 94,
       celebratedMilestones: const {30},
     );
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -87,65 +88,39 @@ void _seedDemo(HabitStore store) {
     return DateTime(d.year, d.month, d.day, hour, 30).toUtc();
   }
 
+  // Each try starts where the one before it ended. Most-recent first.
+  final log = [
+    (
+      start,
+      Mood.tempted,
+      'Late-night boredom scroll after everyone went to bed.',
+    ),
+    (at(47, 15), Mood.crushed, 'Rough day at work, wanted to numb out.'),
+    (at(68, 8), Mood.okay, 'Opened the app on autopilot before I noticed.'),
+    (at(85, 21), Mood.tempted, 'Reflex reach while waiting in a queue.'),
+  ];
   const habitId = 'demo-habit';
+  final relapses = <Relapse>[
+    for (final (i, (at, mood, note)) in log.indexed)
+      Relapse(
+        id: 'd${i + 1}',
+        habitId: habitId,
+        at: at,
+        reachedMs: i + 1 < log.length
+            ? at.difference(log[i + 1].$1).inMilliseconds
+            : const Duration(days: 6).inMilliseconds,
+        mood: mood,
+        note: note,
+      ),
+  ];
   final habit = Habit(
     id: habitId,
     name: 'No Social Media',
     why: 'Reclaim my attention and my evenings.',
     startedAt: start,
     treeSeed: 29,
-    bestStreakMs: const Duration(days: 31, hours: 6).inMilliseconds,
-    successRate: 88,
-    celebratedMilestones: const {},
+    bestStreakMs: [for (final r in relapses) r.reachedMs].reduce(math.max),
   );
-
-  Relapse r(
-    String id,
-    DateTime when,
-    Duration reached,
-    Mood mood,
-    String note,
-  ) => Relapse(
-    id: id,
-    habitId: habitId,
-    at: when,
-    reachedMs: reached.inMilliseconds,
-    mood: mood,
-    note: note,
-  );
-
-  // Most-recent first; all within the 91-day pulse window, before the current
-  // streak began.
-  final relapses = <Relapse>[
-    r(
-      'd1',
-      at(30, 23),
-      const Duration(days: 17),
-      Mood.tempted,
-      'Late-night boredom scroll after everyone went to bed.',
-    ),
-    r(
-      'd2',
-      at(47, 15),
-      const Duration(days: 9),
-      Mood.crushed,
-      'Rough day at work, wanted to numb out.',
-    ),
-    r(
-      'd3',
-      at(68, 8),
-      const Duration(days: 12),
-      Mood.okay,
-      'Opened the app on autopilot before I noticed.',
-    ),
-    r(
-      'd4',
-      at(85, 21),
-      const Duration(days: 6),
-      Mood.tempted,
-      'Reflex reach while waiting in a queue.',
-    ),
-  ];
 
   store.restore(habit, relapses);
 }

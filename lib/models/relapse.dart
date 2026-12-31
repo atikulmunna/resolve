@@ -18,7 +18,7 @@ class Relapse {
   final String id;
   final String habitId;
 
-  /// When the relapse was logged (UTC).
+  /// When it happened (UTC).
   final DateTime at;
 
   /// Streak length reached at reset, in milliseconds.
@@ -26,6 +26,18 @@ class Relapse {
 
   final Mood mood;
   final String? note;
+
+  /// When the try it ended began.
+  DateTime get start => at.subtract(Duration(milliseconds: reachedMs));
+
+  Relapse withReached(int ms) => Relapse(
+        id: id,
+        habitId: habitId,
+        at: at,
+        reachedMs: ms,
+        mood: mood,
+        note: note,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,

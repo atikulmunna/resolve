@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../core/clean_days.dart';
 import '../core/milestones.dart';
 import '../core/notifications.dart';
 import '../core/widget_bridge.dart';
@@ -57,8 +59,12 @@ class HabitStore extends ChangeNotifier {
   /// unconfigured store so the app can present the welcome flow.
   static Future<HabitStore> load(StreakStorage storage) async {
     final saved = storage.load();
-    final store =
-        HabitStore._(storage, saved.habit, saved.relapses, saved.status);
+    final store = HabitStore._(
+      storage,
+      saved.habit,
+      _newestFirst(saved.relapses),
+      saved.status,
+    );
     // Rewrite straight away: this moves 1.0.0 data to the current format and
     // replaces a damaged document with the recovered one.
     store._persist();
@@ -98,50 +104,77 @@ class HabitStore extends ChangeNotifier {
     unawaited(WidgetBridge.save(habit));
   }
 
-  /// Create (or replace) the habit and start its clock now (FR-1.2/1.3).
-  /// A fresh habit resets stats: best streak 0, relapses cleared, success 100,
-  /// no celebrated milestones. Keeps the same habitId so downstream data stays
-  /// keyed consistently (SRS §7).
-  void createHabit({required String name, String? why}) {
-    final now = DateTime.now().toUtc();
+  /// When the first try began: the centre of the tree.
+  DateTime get firstStartedAt => firstStart(habit.startedAt, _relapses);
+
+  /// The whole record: clean days out of all days since [firstStartedAt].
+  CleanDays cleanDays({DateTime? now}) =>
+      CleanDays.of(habit.startedAt, _relapses, now: now);
+
+  /// Whether the habit was set up since the app was opened.
+  bool get isNew => _isNew;
+  bool _isNew = false;
+
+  /// Create (or replace) the habit and start its clock, now or at an earlier
+  /// [startedAt] (FR-1.2/1.3). A fresh habit starts with no best streak and an
+  /// empty log. Keeps the same habitId so downstream data stays keyed
+  /// consistently (SRS §7).
+  void createHabit({required String name, String? why, DateTime? startedAt}) {
+    final now = _whole(DateTime.now());
+    final start = _notAfter(startedAt, now);
     _habit = Habit(
       id: _habit?.id ?? 'habit-${now.microsecondsSinceEpoch}',
       name: name,
-      why: (why != null && why.trim().isEmpty) ? null : why?.trim(),
-      startedAt: now,
+      why: _orNull(why),
+      startedAt: start,
       treeSeed: now.millisecondsSinceEpoch,
-      bestStreakMs: 0,
-      successRate: 100,
-      celebratedMilestones: const {},
+      celebratedMilestones: _behind(start, now),
     );
     _relapses = [];
-    _persist();
-    _syncNotifications();
-    _pushWidget();
-    notifyListeners();
+    _isNew = true;
+    _changed();
   }
 
-  /// Edit the habit's name/reason without touching the streak (FR-9.2). The
-  /// clock, best streak, relapses, success rate, and celebrated milestones are
-  /// all preserved - editing never costs progress.
-  void editHabit({required String name, String? why}) {
+  /// Edit the name and reason without touching the streak (FR-9.2).
+  ///
+  /// [firstStartedAt] corrects when it all began. Without relapses that is the
+  /// current streak; otherwise it is the first try, and the streak stays.
+  void editHabit({
+    required String name,
+    String? why,
+    DateTime? firstStartedAt,
+  }) {
     final current = _habit;
     if (current == null) return;
-    final w = why?.trim();
+    var startedAt = current.startedAt;
+    var celebrated = current.celebratedMilestones;
+    var best = current.bestStreakMs;
+    if (firstStartedAt != null) {
+      final now = _whole(DateTime.now());
+      if (_relapses.isEmpty) {
+        startedAt = _notAfter(firstStartedAt, now);
+        celebrated = _behind(startedAt, now);
+      } else {
+        final first = _relapses.last;
+        final start = _notAfter(firstStartedAt, first.at);
+        final log = [
+          ..._relapses.take(_relapses.length - 1),
+          first.withReached(first.at.difference(start).inMilliseconds),
+        ];
+        best = _best(log);
+        _relapses = log;
+      }
+    }
     _habit = Habit(
       id: current.id,
       name: name.trim(),
-      why: (w == null || w.isEmpty) ? null : w,
-      startedAt: current.startedAt,
+      why: _orNull(why),
+      startedAt: startedAt,
       treeSeed: current.treeSeed,
-      bestStreakMs: current.bestStreakMs,
-      successRate: current.successRate,
-      celebratedMilestones: current.celebratedMilestones,
+      bestStreakMs: best,
+      celebratedMilestones: celebrated,
     );
-    _persist();
-    _syncNotifications();
-    _pushWidget();
-    notifyListeners();
+    _changed();
   }
 
   /// Record that a milestone's celebration has fired for the current streak so
@@ -158,97 +191,136 @@ class HabitStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Log a relapse (FR-3.3): record the streak reached, update best streak if
-  /// beaten, reset the clock to now, drop the success rate, and re-lock all
-  /// milestones for the new streak (FR-4.4).
-  void logRelapse({required Mood mood, String? note}) {
+  /// Log a relapse, now or at an earlier moment [at] (FR-3.3).
+  ///
+  /// It ends the try that was running then. In the current one, the streak
+  /// counts from that moment. In an earlier one, that try becomes two and the
+  /// current streak stays as it is.
+  void logRelapse({required Mood mood, String? note, DateTime? at}) {
     final current = _habit;
     if (current == null) return;
-    final now = DateTime.now().toUtc();
-    final reachedMs =
-        now.difference(current.startedAt).inMilliseconds.clamp(0, 1 << 62);
-    final best =
-        reachedMs > current.bestStreakMs ? reachedMs : current.bestStreakMs;
-    final trimmed = note?.trim();
+    final now = _whole(DateTime.now());
+    var when = _notAfter(at, now);
+    if (at != null && when.isBefore(firstStartedAt)) when = firstStartedAt;
 
-    _relapses = [
+    // The relapse that came next, if there is one. The log is newest first.
+    final next = at == null
+        ? -1
+        : _relapses.lastIndexWhere((r) => r.at.isAfter(when));
+    final start = next < 0 ? current.startedAt : _relapses[next].start;
+    final log = [
+      ..._relapses.take(next < 0 ? 0 : next),
+      if (next >= 0)
+        _relapses[next].withReached(
+          _relapses[next].at.difference(when).inMilliseconds,
+        ),
       Relapse(
         id: 'r${now.microsecondsSinceEpoch}',
         habitId: current.id,
-        at: now,
-        reachedMs: reachedMs,
+        at: when,
+        reachedMs: math.max(0, when.difference(start).inMilliseconds),
         mood: mood,
-        note: (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+        note: _orNull(note),
       ),
-      ..._relapses,
+      ..._relapses.skip(next + 1),
     ];
-    _habit = current.copyWith(
-      startedAt: now,
-      bestStreakMs: best,
-      successRate: successRateAfterRelapse(current.successRate),
-      celebratedMilestones: const {},
-    );
-    _persist();
-    _syncNotifications();
-    _pushWidget();
-    notifyListeners();
+    final best = _best(log);
+    _relapses = log;
+    _habit = next < 0
+        ? current.copyWith(
+            startedAt: when,
+            bestStreakMs: best,
+            celebratedMilestones: _behind(when, now),
+          )
+        : current.copyWith(bestStreakMs: best);
+    _changed();
   }
 
   /// Replace all state from an imported backup (Tier-3). Overwrites the habit
   /// and the full relapse log wholesale, persists, and re-arms notifications.
   void restore(Habit habit, List<Relapse> relapses) {
     _habit = habit;
-    _relapses = List.of(relapses);
+    _relapses = _newestFirst(relapses);
+    _changed();
+  }
+
+  void _changed() {
     _persist();
     _syncNotifications();
     _pushWidget();
     notifyListeners();
   }
 
-  /// Seed matching `prototype/Resolve.dc.html`: a 12d 4h 37m streak on
-  /// "No Social Media" with three historical relapses.
-  static ({Habit habit, List<Relapse> relapses}) _seed() {
-    final now = DateTime.now().toUtc();
-    const day = Duration(milliseconds: Duration.millisecondsPerDay);
-    const habitId = 'sample-habit';
+  /// The longest finished try in [log]. If the saved best was longer than
+  /// anything in the old log, its entry was lost to damage: keep it.
+  int _best(List<Relapse> log) {
+    int longest(List<Relapse> log) =>
+        log.fold(0, (best, r) => math.max(best, r.reachedMs));
+    final saved = _habit?.bestStreakMs ?? 0;
+    return math.max(longest(log), saved > longest(_relapses) ? saved : 0);
+  }
 
+  static DateTime _notAfter(DateTime? time, DateTime limit) =>
+      time == null || time.isAfter(limit) ? limit : _whole(time);
+
+  /// In UTC and whole milliseconds, the precision streaks are saved in, so
+  /// splitting a try never loses a fraction.
+  static DateTime _whole(DateTime time) => DateTime.fromMillisecondsSinceEpoch(
+    time.millisecondsSinceEpoch,
+    isUtc: true,
+  );
+
+  static Set<int> _behind(DateTime start, DateTime now) =>
+      milestonesWithin(now.difference(start).inDays);
+
+  static String? _orNull(String? text) {
+    final trimmed = text?.trim() ?? '';
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static List<Relapse> _newestFirst(List<Relapse> relapses) =>
+      [...relapses]..sort((a, b) => b.at.compareTo(a.at));
+
+  /// A 12d 4h 37m streak on "No Social Media" after three relapses.
+  static ({Habit habit, List<Relapse> relapses}) _seed() {
+    const habitId = 'sample-habit';
+    final startedAt = DateTime.now().toUtc().subtract(
+      const Duration(days: 12, hours: 4, minutes: 37),
+    );
+    final relapses = <Relapse>[];
+    void before(Duration reached, Mood mood, String note) => relapses.add(
+      Relapse(
+        id: 'r${relapses.length + 1}',
+        habitId: habitId,
+        at: relapses.isEmpty ? startedAt : relapses.last.start,
+        reachedMs: reached.inMilliseconds,
+        mood: mood,
+        note: note,
+      ),
+    );
+    before(
+      const Duration(days: 6, hours: 3),
+      Mood.tempted,
+      'Late-night boredom scroll after everyone went to bed.',
+    );
+    before(
+      const Duration(days: 9),
+      Mood.crushed,
+      'Rough day at work, wanted to numb out.',
+    );
+    before(
+      const Duration(days: 18, hours: 5),
+      Mood.okay,
+      'Opened the app on autopilot before I noticed.',
+    );
     final habit = Habit(
       id: habitId,
       name: 'No Social Media',
       why: 'Reclaim my attention and my evenings.',
-      startedAt: now.subtract(const Duration(days: 12, hours: 4, minutes: 37)),
+      startedAt: startedAt,
       treeSeed: 29,
-      bestStreakMs: (const Duration(days: 18, hours: 5)).inMilliseconds,
-      successRate: 93,
+      bestStreakMs: relapses.last.reachedMs,
     );
-
-    final relapses = <Relapse>[
-      Relapse(
-        id: 'r1',
-        habitId: habitId,
-        at: now.subtract(day * 6),
-        reachedMs: (const Duration(days: 6, hours: 3)).inMilliseconds,
-        mood: Mood.tempted,
-        note: 'Late-night boredom scroll after everyone went to bed.',
-      ),
-      Relapse(
-        id: 'r2',
-        habitId: habitId,
-        at: now.subtract(day * 22),
-        reachedMs: (const Duration(days: 9)).inMilliseconds,
-        mood: Mood.crushed,
-        note: 'Rough day at work, wanted to numb out.',
-      ),
-      Relapse(
-        id: 'r3',
-        habitId: habitId,
-        at: now.subtract(day * 41),
-        reachedMs: (const Duration(days: 18, hours: 5)).inMilliseconds,
-        mood: Mood.okay,
-        note: 'Opened the app on autopilot before I noticed.',
-      ),
-    ];
-
     return (habit: habit, relapses: relapses);
   }
 }

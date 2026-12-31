@@ -66,6 +66,8 @@ void main() {
       'one day': [1.1],
       'a year': [6.0, 13.0, 10.0, 17.0, 365.0],
       'ten years': [3650.5],
+      'fifty years': [18262.5],
+      'thirty years, then ten': [10950.0, 3650.5],
       '200 short tries': [for (var i = 0; i < 200; i++) .2, 3.0],
       '60 tries of 5 days': [for (var i = 0; i < 60; i++) 5.0, 2.0],
     };
@@ -94,6 +96,16 @@ void main() {
     expect(year.rings.first.span, greaterThan(1));
     expect(year.rings.last.span, 1);
     expect(year.rings.length, lessThan(110));
+  });
+
+  test('rings stay apart however long ago it started', () {
+    for (final years in [1, 4, 10, 25, 50]) {
+      final rings = _tree([365.25 * years]).rings;
+      final newest = rings.sublist(rings.length - 10);
+      final width = (newest.last.r - newest.first.r) / 9;
+      expect(width, greaterThan(1.1), reason: '$years years');
+      expect(rings.length, lessThan(130), reason: '$years years');
+    }
   });
 
   test('scars sit at their time of day, midnight at the top', () {

@@ -39,7 +39,7 @@ Future<HabitStore> _submitNewHabit(WidgetTester tester) async {
   }
   await tester.enterText(find.byType(TextField).first, 'No Smoking');
   await tester.pump();
-  await tester.tap(find.text('START THE CLOCK'));
+  await tester.tap(find.text('Start the clock'));
   await _advance(tester);
   return store;
 }

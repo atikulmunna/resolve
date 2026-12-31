@@ -33,6 +33,7 @@ abstract final class AppColors {
   // relapse/alive stays legible under red-green colorblindness.
   static const Color danger400 = Color(0xFFFB7185); // "Crushed" / relapse value
   static const Color coral = Color(0xFFFF8A98); // relapse text on Home
+  static const Color freshScar = Color(0xFFFF6B7D); // a new scar on the tree
   static const Color relapseScar = Color(0xFFEF4444); // pulse scar dot
 
   // Warn / neutral moods
@@ -42,6 +43,8 @@ abstract final class AppColors {
   // Surfaces & hairlines
   static const Color sheet = Color(0xFF07130F); // menus and dialogs
   static const Color toast = Color(0xFF12241D); // short messages
+  static const Color quiet = Color(0xFF0C2F23); // quiet emerald buttons
+  static const Color onEmerald = Color(0xFF04140E); // text on emerald
   static const Color cardFill = Color(0x08FFFFFF); // rgba(255,255,255,.03)
   static const Color hairline = Color(0x12FFFFFF); // ~rgba(255,255,255,.07)
   static const Color hairlineSoft = Color(0x0FFFFFFF); // ~.06

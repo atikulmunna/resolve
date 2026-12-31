@@ -112,7 +112,10 @@ class Tree {
     final room = maxRadius / 1.6;
     final scarCount = attempts.length - 1;
     final scarGap = scarCount == 0 ? 0.0 : math.min(2.8, room * .4 / scarCount);
-    final (:single, :weekly) = _spans(room - scarCount * scarGap, total);
+    final (:single, :weekly, :monthly) = _spans(
+      room - scarCount * scarGap,
+      total,
+    );
 
     final ringAt = <double>[], scarAt = <double>[];
     var w = 0.0;
@@ -122,7 +125,13 @@ class Tree {
       final days = attempt.length.inDays;
       for (var d = 0; d < days;) {
         final age = total - (seen + d);
-        final span = age <= single ? 1 : (age <= single + weekly ? 7 : 28);
+        final span = age <= single
+            ? 1
+            : age <= single + weekly
+            ? 7
+            : age <= single + weekly + monthly
+            ? 28
+            : 365;
         final covered = math.min(span, days - d);
         d += covered;
         final tone = unit(seed, seen + d);
@@ -177,17 +186,25 @@ class Tree {
     }
   }
 
-  /// How many of the newest days keep a ring of their own, and how many before
-  /// them share weekly rings. Anything older shares four-week rings.
-  static ({double single, double weekly}) _spans(double room, int days) {
-    const perWeekDay = _mergedGap / 7, perMonthDay = _mergedGap / 28;
+  /// How many of the newest days keep a ring of their own, how many before them
+  /// share weekly rings, and how many before those share four-week rings.
+  /// Anything older shares yearly rings.
+  static ({double single, double weekly, double monthly}) _spans(
+    double room,
+    int days,
+  ) {
+    const all = double.infinity;
+    const perWeekDay = _mergedGap / 7;
+    const perMonthDay = _mergedGap / 28;
+    const perYearDay = _mergedGap / 365;
     const fewest = 14.0;
     final single = (room - days * perWeekDay) / (_dayGap - perWeekDay);
-    if (single >= fewest) return (single: single, weekly: double.infinity);
-    final rest = days - fewest;
-    final weekly =
-        (room - fewest - rest * perMonthDay) / (perWeekDay - perMonthDay);
-    return (single: fewest, weekly: math.max(0, weekly));
+    if (single >= fewest) return (single: single, weekly: all, monthly: all);
+    final left = room - fewest, rest = days - fewest;
+    final weekly = (left - rest * perMonthDay) / (perWeekDay - perMonthDay);
+    if (weekly >= 0) return (single: fewest, weekly: weekly, monthly: all);
+    final monthly = (left - rest * perYearDay) / (perMonthDay - perYearDay);
+    return (single: fewest, weekly: 0, monthly: math.max(0, monthly));
   }
 
   // The outline: a circle with a few slow waves, fixed by the seed.

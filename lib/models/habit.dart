@@ -15,7 +15,6 @@ class Habit {
     required this.startedAt,
     required this.treeSeed,
     this.bestStreakMs = 0,
-    this.successRate = 100,
     this.celebratedMilestones = const {},
   });
 
@@ -38,11 +37,8 @@ class Habit {
   int bestMs({DateTime? now}) =>
       math.max(bestStreakMs, Streak.since(startedAt, now: now).elapsedMs);
 
-  /// Rolling 0-100 consistency score (SRS §4.6).
-  final int successRate;
-
-  /// Which day thresholds have already celebrated for the *current* streak.
-  /// Cleared on relapse.
+  /// Which day thresholds are done with for the *current* streak: celebrated, or
+  /// already behind it when its start was set in the past. Cleared on relapse.
   final Set<int> celebratedMilestones;
 
   Habit copyWith({
@@ -50,7 +46,6 @@ class Habit {
     String? why,
     DateTime? startedAt,
     int? bestStreakMs,
-    int? successRate,
     Set<int>? celebratedMilestones,
   }) {
     return Habit(
@@ -60,7 +55,6 @@ class Habit {
       startedAt: startedAt ?? this.startedAt,
       treeSeed: treeSeed,
       bestStreakMs: bestStreakMs ?? this.bestStreakMs,
-      successRate: successRate ?? this.successRate,
       celebratedMilestones: celebratedMilestones ?? this.celebratedMilestones,
     );
   }
@@ -72,7 +66,6 @@ class Habit {
     'startedAt': startedAt.toUtc().toIso8601String(),
     'treeSeed': treeSeed,
     'bestStreakMs': bestStreakMs,
-    'successRate': successRate,
     'celebratedMilestones': celebratedMilestones.toList(),
   };
 
@@ -86,7 +79,6 @@ class Habit {
       // Data from 1.0 has no seed: take one now, and it is saved from then on.
       treeSeed: json['treeSeed'] as int? ?? startedAt.millisecondsSinceEpoch,
       bestStreakMs: json['bestStreakMs'] as int? ?? 0,
-      successRate: json['successRate'] as int? ?? 100,
       celebratedMilestones: {
         for (final m in (json['celebratedMilestones'] as List? ?? [])) m as int,
       },

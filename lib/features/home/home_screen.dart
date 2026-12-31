@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/clean_days.dart';
 import '../../core/milestones.dart';
 import '../../core/notifications.dart';
 import '../../core/streak.dart';
@@ -15,6 +16,7 @@ import '../../models/relapse.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/toast.dart';
 import '../celebration/celebration_screen.dart';
 import '../craving/craving_screen.dart';
 import '../create/create_screen.dart';
@@ -56,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen>
   // After a relapse, the finished streak stays on screen until its scar opens.
   late DateTime _startedAt;
   late int _relapseCount;
-  ({Streak streak, List<Relapse> relapses})? _finished;
+  ({Streak streak, CleanDays record})? _finished;
 
   @override
   void initState() {
@@ -83,11 +85,18 @@ class _HomeScreenState extends State<HomeScreen>
   void _onStore() {
     final store = widget.store;
     final habit = store.habit;
+    // Only for a relapse that happened just now. One logged after the fact
+    // simply redraws the tree.
     if (store.relapseCount == _relapseCount + 1 &&
-        store.relapses.first.at == habit.startedAt) {
+        store.relapses.first.at == habit.startedAt &&
+        Streak.since(habit.startedAt).elapsed < const Duration(seconds: 5)) {
       _finished = (
         streak: Streak.since(_startedAt, now: habit.startedAt),
-        relapses: store.relapses.sublist(1),
+        record: CleanDays.of(
+          _startedAt,
+          store.relapses.sublist(1),
+          now: habit.startedAt,
+        ),
       );
     }
     _startedAt = habit.startedAt;
@@ -132,8 +141,11 @@ class _HomeScreenState extends State<HomeScreen>
     }
     // Ask about alerts once, after the first ring has closed. By then the
     // question means something, and it never stands in front of the first launch.
+    // A habit set up this minute with an old start date can wait as well.
     final store = widget.store;
-    if (!store.isPersisted || Streak.since(store.habit.startedAt).days < 1) {
+    if (!store.isPersisted ||
+        store.isNew ||
+        Streak.since(store.habit.startedAt).days < 1) {
       return;
     }
     final alerts = NotificationService.instance;
@@ -155,26 +167,18 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _openMenu() async {
     final action = await showHomeMenu(context, why: widget.store.habit.why);
-    if (!mounted) return;
+    if (action == null || !mounted) return;
+    // An old Undo must not reach past what happens next.
+    ScaffoldMessenger.of(context).clearSnackBars();
     switch (action) {
       case HomeAction.journey:
         _push(JourneyScreen(store: widget.store));
       case HomeAction.edit:
-        final habit = widget.store.habit;
-        _push(
-          CreateScreen(
-            store: widget.store,
-            edit: true,
-            initialName: habit.name,
-            initialWhy: habit.why,
-          ),
-        );
+        _push(CreateScreen(store: widget.store, edit: true));
       case HomeAction.settings:
         await _openSettings();
       case HomeAction.relapse:
         await showRelapseSheet(context, widget.store);
-      case null:
-        break;
     }
   }
 
@@ -249,16 +253,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _toast(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.toast,
-          content: Text(message, style: AppType.groteskStyle(size: 15)),
-        ),
-      );
+    if (mounted) showToast(ScaffoldMessenger.of(context), message);
   }
 
   Reading _read() {
@@ -267,9 +262,12 @@ class _HomeScreenState extends State<HomeScreen>
       return pickReading(pick, currentAttempt: store.relapseCount);
     }
     if (_finished case final finished?) {
-      return liveReading(finished.streak, finished.relapses);
+      return liveReading(finished.streak, () => finished.record);
     }
-    return liveReading(Streak.since(store.habit.startedAt), store.relapses);
+    return liveReading(
+      Streak.since(store.habit.startedAt),
+      store.cleanDays,
+    );
   }
 
   @override
@@ -278,10 +276,11 @@ class _HomeScreenState extends State<HomeScreen>
     final habit = store.habit;
     return Scaffold(
       backgroundColor: AppColors.black,
-      // A bottom bar, so messages float above the button instead of over it.
+      // A bottom bar, so messages float above the button. One line of message
+      // fits under the day count.
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           child: _cravingButton(),
         ),
       ),
@@ -325,6 +324,7 @@ class _HomeScreenState extends State<HomeScreen>
               child: TreeView(
                 habit: habit,
                 relapses: store.relapses,
+                relapsing: _finished != null,
                 clock: _clock,
                 onPick: (pick) => setState(() => _pick = pick),
                 onScarOpened: () {
@@ -333,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 22),
               child: SizedBox(
                 width: double.infinity,
                 child: Readout(clock: _clock, read: _read),
@@ -347,7 +347,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _cravingButton() {
     return Material(
-      color: const Color(0xFF0C2F23),
+      color: AppColors.quiet,
       borderRadius: BorderRadius.circular(30),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

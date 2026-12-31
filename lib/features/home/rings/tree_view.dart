@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/clean_days.dart';
 import '../../../models/habit.dart';
 import '../../../models/relapse.dart';
 import 'tree.dart';
@@ -19,6 +20,7 @@ class TreeView extends StatefulWidget {
     super.key,
     required this.habit,
     required this.relapses,
+    required this.relapsing,
     required this.clock,
     required this.onPick,
     required this.onScarOpened,
@@ -26,6 +28,9 @@ class TreeView extends StatefulWidget {
 
   final Habit habit;
   final List<Relapse> relapses;
+
+  /// True from the moment a relapse happens until [onScarOpened].
+  final bool relapsing;
   final Listenable clock;
 
   /// What the finger is on, or null when it lifts.
@@ -71,11 +76,15 @@ class _TreeViewState extends State<TreeView>
       old.clock.removeListener(_onTick);
       widget.clock.addListener(_onTick);
     }
-    if (old.habit.treeSeed != widget.habit.treeSeed) {
-      _endRelapse();
-      _grown.value = 0; // a different tree: let it grow in
-    } else if (widget.relapses.length == old.relapses.length + 1) {
+    if (widget.relapsing && !old.relapsing) {
       _startRelapse(old);
+    } else if (old.habit.treeSeed != widget.habit.treeSeed ||
+        old.habit.startedAt != widget.habit.startedAt ||
+        old.relapses.length != widget.relapses.length ||
+        old.relapses.lastOrNull?.start != widget.relapses.lastOrNull?.start) {
+      // Another tree, or another past: let it grow in again.
+      _endRelapse();
+      _grown.value = 0;
     }
   }
 
@@ -208,9 +217,7 @@ class _TreeViewState extends State<TreeView>
         final tree = _tree!;
         return Semantics(
           image: true,
-          label:
-              '${_count(tree.cleanDays, 'clean day')}, '
-              '${_count(tree.scars.length, 'relapse')}',
+          label: _describe(tree.scars.length),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onPanDown: (d) => _touch(d.localPosition, size),
@@ -240,5 +247,13 @@ class _TreeViewState extends State<TreeView>
     );
   }
 
-  static String _count(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
+  String _describe(int relapses) {
+    final record = CleanDays.of(widget.habit.startedAt, widget.relapses);
+    final days = record.total == 0 ? 'No rings yet' : '$record days clean';
+    return switch (relapses) {
+      0 => days,
+      1 => '$days, 1 relapse',
+      _ => '$days, $relapses relapses',
+    };
+  }
 }

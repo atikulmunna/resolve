@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../../../theme/app_colors.dart';
 import 'tree.dart';
 
 /// Draws everything on the tree that doesn't move. Used once per change, into
@@ -125,7 +126,7 @@ abstract final class TreeArt {
       Paint()
         ..color = Color.lerp(
           const Color(0xFF9F4452),
-          const Color(0xFFFF6B7D),
+          AppColors.freshScar,
           (fade - .6) / .4,
         )!.withValues(alpha: open),
     );

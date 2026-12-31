@@ -1,5 +1,4 @@
-// Milestone configuration and the success-rate formula, isolated so they are
-// a one-line change later (SRS §7).
+// Milestone configuration, isolated so it is a one-line change later (SRS §7).
 
 /// Day thresholds that trigger a full-screen celebration (SRS §4 / FR-4).
 const List<int> kMilestones = [30, 60, 90];
@@ -21,6 +20,9 @@ int? nextMilestone(int days) {
   return null;
 }
 
-/// Success-rate heuristic (SRS §4.6): start at 100, subtract 3 per relapse,
-/// floored at 40. Intentionally simple; swap here to change the model.
-int successRateAfterRelapse(int current) => (current - 3).clamp(40, 100);
+/// The milestones a streak of [days] already has behind it. When a start is set
+/// in the past these count as done, so nothing celebrates late.
+Set<int> milestonesWithin(int days) => {
+  for (final m in kMilestones)
+    if (days >= m) m,
+};

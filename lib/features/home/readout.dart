@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/clean_days.dart';
+import '../../core/format.dart';
 import '../../core/streak.dart';
-import '../../models/relapse.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import 'rings/tree.dart';
@@ -20,23 +21,19 @@ typedef Reading = ({
   String spoken,
 });
 
-/// What Home says about the live streak.
-Reading liveReading(Streak streak, List<Relapse> relapses) {
+/// What Home says about the live streak. [record] is only read on a streak's
+/// first day, when the earlier days matter most.
+Reading liveReading(Streak streak, CleanDays Function() record) {
   final days = streak.days;
-  final earlier = relapses.fold(
-    0,
-    (sum, r) => sum + r.reachedMs ~/ Duration.millisecondsPerDay,
-  );
   final left =
       const Duration(days: 1) -
       Duration(milliseconds: streak.elapsedMs % Duration.millisecondsPerDay);
   final closes = 'closes in ${left.inHours} h ${left.inMinutes % 60} min.';
+  final whole = days == 0 ? record() : null;
   final String note;
-  if (days == 0 && earlier > 0) {
-    note = earlier == 1
-        ? 'Your clean day is still here.'
-        : 'Your $earlier clean days are still here.';
-  } else if (days == 0 && relapses.isEmpty) {
+  if (whole != null && whole.clean > 0) {
+    note = 'Still $whole days clean.';
+  } else if (whole != null && whole.total == 0) {
     note = 'Your first ring $closes';
   } else {
     note = 'Ring ${days + 1} $closes';
@@ -66,11 +63,11 @@ Reading pickReading(TreePick pick, {required int currentAttempt}) {
   final unit = attempt == currentAttempt
       ? (day == 1 ? 'day in' : 'days in')
       : '${day == 1 ? 'day' : 'days'} into try ${attempt + 1}';
-  final date = shortDate(scar?.at ?? ring!.date);
+  final date = Fmt.date(scar?.at ?? ring!.date);
   final String under, note;
   if (scar != null) {
     under = date;
-    final time = '${Streak.two(scar.at.hour)}:${Streak.two(scar.at.minute)}';
+    final time = Fmt.time(scar.at);
     note = day == 0
         ? 'Relapsed at $time.'
         : 'Relapsed at $time. The days still count.';
@@ -87,17 +84,6 @@ Reading pickReading(TreePick pick, {required int currentAttempt}) {
     relapse: scar != null,
     spoken: '$day $unit, $under. $note',
   );
-}
-
-const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June', 'July', //
-  'August', 'September', 'October', 'November', 'December',
-];
-
-/// "10 December", with the year when it isn't this one.
-String shortDate(DateTime t, {DateTime? now}) {
-  final date = '${t.day} ${_months[t.month - 1]}';
-  return t.year == (now ?? DateTime.now()).year ? date : '$date ${t.year}';
 }
 
 /// The number, the time and one line of text. Follows [clock], but only

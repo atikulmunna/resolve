@@ -86,6 +86,9 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
         // Day number, present in every layout.
         views.setTextViewText(R.id.widget_days, days.toString())
 
+        // Four digits are wider than the ring, so long streaks get smaller type.
+        val fit = minOf(1f, 3f / days.toString().length)
+
         // Text + ring scale with the widget's actual size so it fills the space.
         when (layoutId) {
             R.layout.widget_small -> {
@@ -94,7 +97,7 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
                     if (days == 1L) "DAY FREE" else "DAYS FREE"
                 )
                 val s = minOf(minW, minH).coerceAtLeast(80f)
-                setSp(views, R.id.widget_days, (s * 0.44f).coerceIn(30f, 104f))
+                setSp(views, R.id.widget_days, (s * 0.44f).coerceIn(30f, 104f) * fit)
                 setSp(views, R.id.widget_days_label, (s * 0.10f).coerceIn(9f, 18f))
                 setSp(views, R.id.widget_streak_label, (s * 0.085f).coerceIn(8f, 14f))
             }
@@ -107,7 +110,7 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
                 val ringPx = (ringDp * density).roundToInt().coerceAtMost(440)
                 views.setImageViewBitmap(R.id.widget_ring, ringBitmap(ringPx, progress, night))
                 setBoxSize(views, R.id.widget_ring_box, ringDp)
-                setSp(views, R.id.widget_days, ringDp * 0.34f)
+                setSp(views, R.id.widget_days, ringDp * 0.34f * fit)
                 setSp(views, R.id.widget_days_label, (ringDp * 0.11f).coerceAtLeast(7f))
                 setSp(views, R.id.widget_name, (minH * 0.14f).coerceIn(15f, 28f))
                 setSp(views, R.id.widget_streak_label, (minH * 0.075f).coerceIn(8f, 12f))
@@ -121,7 +124,7 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
                 val ringBoxDp = (minH - 96f).coerceIn(90f, 280f)
                 val ringPx = (ringBoxDp * density).roundToInt().coerceAtMost(512)
                 views.setImageViewBitmap(R.id.widget_ring, ringBitmap(ringPx, progress, night))
-                setSp(views, R.id.widget_days, ringBoxDp * 0.30f)
+                setSp(views, R.id.widget_days, ringBoxDp * 0.30f * fit)
                 setSp(views, R.id.widget_days_label, (ringBoxDp * 0.085f).coerceIn(9f, 18f))
                 setSp(views, R.id.widget_name, (minW * 0.05f).coerceIn(12f, 22f))
                 setSp(views, R.id.widget_panic_text, (minW * 0.045f).coerceIn(12f, 17f))

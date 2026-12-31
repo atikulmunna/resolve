@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:resolve/core/format.dart';
 import 'package:resolve/data/habit_store.dart';
 import 'package:resolve/data/streak_storage.dart';
 import 'package:resolve/features/home/home_screen.dart';
-import 'package:resolve/features/home/readout.dart';
 import 'package:resolve/features/home/rings/tree_view.dart';
 import 'package:resolve/models/mood.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,8 +96,8 @@ void main() {
     expect(find.text('12'), findsOneWidget);
     await _advance(tester, 1200);
     expect(find.text('0'), findsOneWidget);
-    // 12 + 6 + 9 + 18
-    expect(find.text('Your 45 clean days are still here.'), findsOneWidget);
+    // 45 days since the first start, and each relapse took one.
+    expect(find.text('Still 42 of 46 days clean.'), findsOneWidget);
     await _advance(tester, 2500);
     expect(tester.takeException(), isNull);
   });
@@ -146,9 +146,20 @@ void main() {
     }
   });
 
+  test('times follow the clock the phone uses', () {
+    String both(int hour, int minute) {
+      final t = DateTime(2027, 1, 1, hour, minute);
+      return '${Fmt.time(t, use24: true)} ${Fmt.time(t, use24: false)}';
+    }
+
+    expect(both(0, 5), '00:05 12:05 AM');
+    expect(both(12, 0), '12:00 12:00 PM');
+    expect(both(23, 40), '23:40 11:40 PM');
+  });
+
   test('dates show the year only when it is not this year', () {
     final now = DateTime(2027, 1, 1);
-    expect(shortDate(DateTime(2027, 3, 4), now: now), '4 March');
-    expect(shortDate(DateTime(2026, 12, 10), now: now), '10 December 2026');
+    expect(Fmt.date(DateTime(2027, 3, 4), now: now), '4 March');
+    expect(Fmt.date(DateTime(2026, 12, 10), now: now), '10 December 2026');
   });
 }

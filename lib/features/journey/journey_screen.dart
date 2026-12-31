@@ -170,8 +170,8 @@ class _JourneyScreenState extends State<JourneyScreen>
                     bottom: true,
                   ),
                   _statCell(
-                    () => '${habit.successRate}%',
-                    'SUCCESS RATE',
+                    () => '${widget.store.cleanDays()}',
+                    'DAYS CLEAN',
                     AppColors.emerald400,
                     bottom: true,
                   ),
