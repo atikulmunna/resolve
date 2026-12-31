@@ -49,7 +49,7 @@ void main() {
       (tester) async {
     final store = await _submitNewHabit(tester);
     expect(find.text('Replace your current habit?'), findsOneWidget);
-    expect(find.textContaining('3 logged relapses'), findsOneWidget);
+    expect(find.textContaining('3 relapses'), findsOneWidget);
     expect(store.relapseCount, 3, reason: 'nothing is erased before the answer');
 
     await tester.tap(find.text('Keep my streak'));

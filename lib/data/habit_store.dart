@@ -7,12 +7,14 @@ import '../core/clean_days.dart';
 import '../core/milestones.dart';
 import '../core/notifications.dart';
 import '../core/widget_bridge.dart';
+import '../models/craving.dart';
 import '../models/habit.dart';
 import '../models/mood.dart';
 import '../models/relapse.dart';
+import '../models/snapshot.dart';
 import 'streak_storage.dart';
 
-/// Source of truth for the single habit and its relapse log.
+/// Source of truth for the single habit, its relapses and its beaten cravings.
 ///
 /// Backed by [StreakStorage]: every mutation persists immediately so the state
 /// survives restarts (FR-7). The live streak is always derived from the stored
@@ -22,14 +24,16 @@ import 'streak_storage.dart';
 class HabitStore extends ChangeNotifier {
   HabitStore._(
     this._storage,
-    this._habit,
-    this._relapses, [
+    Snapshot? data, [
     this.loadStatus = LoadStatus.ok,
-  ]);
+  ]) {
+    if (data != null) _take(data);
+  }
 
   final StreakStorage? _storage;
   Habit? _habit;
-  List<Relapse> _relapses;
+  List<Relapse> _relapses = const [];
+  List<Craving> _cravings = const [];
 
   /// How loading went. When it is [LoadStatus.unreadable] the app must say so
   /// instead of showing onboarding as if this were a first run.
@@ -50,8 +54,12 @@ class HabitStore extends ChangeNotifier {
   /// is gated behind onboarding.
   Habit get habit => _habit!;
 
-  /// Most-recent first.
-  List<Relapse> get relapses => List.unmodifiable(_relapses);
+  /// Most-recent first. A new list after every change, and never changed itself.
+  List<Relapse> get relapses => _relapses;
+
+  /// Every craving beaten, most-recent first. Like [relapses], never changed
+  /// itself.
+  List<Craving> get cravings => _cravings;
 
   int get relapseCount => _relapses.length;
 
@@ -59,12 +67,7 @@ class HabitStore extends ChangeNotifier {
   /// unconfigured store so the app can present the welcome flow.
   static Future<HabitStore> load(StreakStorage storage) async {
     final saved = storage.load();
-    final store = HabitStore._(
-      storage,
-      saved.habit,
-      _newestFirst(saved.relapses),
-      saved.status,
-    );
+    final store = HabitStore._(storage, saved.data, saved.status);
     // Rewrite straight away: this moves 1.0.0 data to the current format and
     // replaces a damaged document with the recovered one.
     store._persist();
@@ -73,18 +76,25 @@ class HabitStore extends ChangeNotifier {
 
   /// In-memory store seeded with sample data - for tests / previews only
   /// (no persistence).
-  factory HabitStore.sample() {
-    final seed = _seed();
-    return HabitStore._(null, seed.habit, seed.relapses);
+  factory HabitStore.sample() => HabitStore._(null, _seed());
+
+  /// Everything there is, to back up or to come back to. Only valid once
+  /// [isConfigured].
+  Snapshot get snapshot =>
+      Snapshot(habit, relapses: _relapses, cravings: _cravings);
+
+  void _take(Snapshot data) {
+    _habit = data.habit;
+    _relapses = _newestFirst(data.relapses, (r) => r.at);
+    _cravings = _newestFirst(data.cravings, (c) => c.at);
   }
 
   // Persist the full state. Fire-and-forget: storage queues the writes in order,
   // and every mutation calls this right after updating state (NFR-6).
   void _persist() {
     final storage = _storage;
-    final habit = _habit;
-    if (storage == null || habit == null) return;
-    unawaited(storage.save(habit, _relapses));
+    if (storage == null || !isConfigured) return;
+    unawaited(storage.save(snapshot));
   }
 
   // Reconcile scheduled milestone notifications with current state. Gated to
@@ -130,7 +140,8 @@ class HabitStore extends ChangeNotifier {
       treeSeed: now.millisecondsSinceEpoch,
       celebratedMilestones: _behind(start, now),
     );
-    _relapses = [];
+    _relapses = const [];
+    _cravings = const [];
     _isNew = true;
     _changed();
   }
@@ -162,7 +173,7 @@ class HabitStore extends ChangeNotifier {
           first.withReached(first.at.difference(start).inMilliseconds),
         ];
         best = _best(log);
-        _relapses = log;
+        _relapses = List.unmodifiable(log);
       }
     }
     _habit = Habit(
@@ -225,7 +236,7 @@ class HabitStore extends ChangeNotifier {
       ..._relapses.skip(next + 1),
     ];
     final best = _best(log);
-    _relapses = log;
+    _relapses = List.unmodifiable(log);
     _habit = next < 0
         ? current.copyWith(
             startedAt: when,
@@ -236,11 +247,36 @@ class HabitStore extends ChangeNotifier {
     _changed();
   }
 
-  /// Replace all state from an imported backup (Tier-3). Overwrites the habit
-  /// and the full relapse log wholesale, persists, and re-arms notifications.
-  void restore(Habit habit, List<Relapse> relapses) {
-    _habit = habit;
-    _relapses = _newestFirst(relapses);
+  /// Save a craving that was beaten, from the moment it began until now.
+  /// Returns its id for [describeCraving].
+  String beatCraving({required DateTime since}) {
+    final now = _whole(DateTime.now());
+    final at = _notAfter(since, now);
+    final craving = Craving(
+      id: 'c${DateTime.now().microsecondsSinceEpoch}',
+      habitId: habit.id,
+      at: at,
+      lastedMs: now.difference(at).inMilliseconds,
+    );
+    _cravings = _newestFirst([craving, ..._cravings], (c) => c.at);
+    _persist();
+    notifyListeners();
+    return craving.id;
+  }
+
+  /// Add how strong a saved craving was and what set it off.
+  void describeCraving(String id, {int? strength, Trigger? trigger}) {
+    _cravings = List.unmodifiable([
+      for (final c in _cravings)
+        c.id == id ? c.describedAs(strength: strength, trigger: trigger) : c,
+    ]);
+    _persist();
+    notifyListeners();
+  }
+
+  /// Replace everything, from a backup or to undo a change.
+  void restore(Snapshot data) {
+    _take(data);
     _changed();
   }
 
@@ -278,11 +314,11 @@ class HabitStore extends ChangeNotifier {
     return trimmed.isEmpty ? null : trimmed;
   }
 
-  static List<Relapse> _newestFirst(List<Relapse> relapses) =>
-      [...relapses]..sort((a, b) => b.at.compareTo(a.at));
+  static List<T> _newestFirst<T>(List<T> log, DateTime Function(T) at) =>
+      List.unmodifiable([...log]..sort((a, b) => at(b).compareTo(at(a))));
 
   /// A 12d 4h 37m streak on "No Social Media" after three relapses.
-  static ({Habit habit, List<Relapse> relapses}) _seed() {
+  static Snapshot _seed() {
     const habitId = 'sample-habit';
     final startedAt = DateTime.now().toUtc().subtract(
       const Duration(days: 12, hours: 4, minutes: 37),
@@ -321,6 +357,6 @@ class HabitStore extends ChangeNotifier {
       treeSeed: 29,
       bestStreakMs: relapses.last.reachedMs,
     );
-    return (habit: habit, relapses: relapses);
+    return Snapshot(habit, relapses: relapses);
   }
 }

@@ -73,7 +73,13 @@ Reading pickReading(TreePick pick, {required int currentAttempt}) {
         : 'Relapsed at $time. The days still count.';
   } else {
     under = ring!.span == 1 ? date : '${ring.span} days to $date';
-    note = ring.span == 1 ? 'A clean day.' : '${ring.span} clean days.';
+    final beaten = switch (ring.beaten) {
+      0 => '',
+      1 => ' 1 craving beaten.',
+      final n => ' $n cravings beaten.',
+    };
+    note =
+        (ring.span == 1 ? 'A clean day.' : '${ring.span} clean days.') + beaten;
   }
   return (
     big: '$day',
@@ -89,10 +95,17 @@ Reading pickReading(TreePick pick, {required int currentAttempt}) {
 /// The number, the time and one line of text. Follows [clock], but only
 /// rebuilds when [read] returns something new.
 class Readout extends StatefulWidget {
-  const Readout({super.key, required this.clock, required this.read});
+  const Readout({super.key, required this.clock, required this.read})
+    : _numbersOnly = false;
+
+  /// Without the line of text, and read aloud whenever [Reading.spoken]
+  /// changes.
+  const Readout.numbers({super.key, required this.clock, required this.read})
+    : _numbersOnly = true;
 
   final Listenable clock;
   final Reading Function() read;
+  final bool _numbersOnly;
 
   @override
   State<Readout> createState() => _ReadoutState();
@@ -137,6 +150,7 @@ class _ReadoutState extends State<Readout> {
     final lines = scale > 1.1 ? 2 : 1;
     return Semantics(
       label: r.spoken,
+      liveRegion: widget._numbersOnly,
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,20 +207,22 @@ class _ReadoutState extends State<Readout> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 24 * scale * lines,
-            child: Text(
-              r.note,
-              maxLines: lines,
-              overflow: TextOverflow.ellipsis,
-              style: AppType.groteskStyle(
-                size: 16,
-                color: r.relapse ? AppColors.coral : const Color(0xB3FFFFFF),
-                height: 1.5,
+          if (!widget._numbersOnly) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 24 * scale * lines,
+              child: Text(
+                r.note,
+                maxLines: lines,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.groteskStyle(
+                  size: 16,
+                  color: r.relapse ? AppColors.coral : const Color(0xB3FFFFFF),
+                  height: 1.5,
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

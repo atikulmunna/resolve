@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/habit.dart';
-import '../models/relapse.dart';
+import '../models/snapshot.dart';
 
 /// How a [StreakStorage.load] went. Only [empty] means "first run": saved data
 /// that can't be read must never be mistaken for no data, or onboarding would
@@ -16,24 +15,21 @@ enum LoadStatus {
   ok,
 
   /// Something was damaged, but the streak was restored from the last good copy
-  /// or with the unreadable relapse entries left out.
+  /// or with the unreadable log entries left out.
   recovered,
 
   /// Saved data exists, but none of it could be read.
   unreadable,
 }
 
-typedef LoadResult = ({
-  LoadStatus status,
-  Habit? habit,
-  List<Relapse> relapses,
-});
+/// [data] is null when the status is empty or unreadable.
+typedef LoadResult = ({LoadStatus status, Snapshot? data});
 
 /// Local, offline-only persistence (FR-7). No data leaves the device (FR-7.2).
 /// The live timer is reconstructed from the stored UTC `startedAt`, so it is
 /// correct after force-quit or reboot (NFR-3).
 ///
-/// The habit and its relapse log are saved as one JSON document in one write, so
+/// The habit and its logs are saved as one JSON document in one write, so
 /// a kill mid-save can't leave a reset timer without its logged relapse (NFR-6).
 /// The previous good document is kept as a fallback, and anything unreadable is
 /// set aside in [_kDamaged] before new data is written.
@@ -67,7 +63,7 @@ class StreakStorage {
       ?_legacyDocument(),
     ];
     if (candidates.isEmpty) {
-      return (status: LoadStatus.empty, habit: null, relapses: const []);
+      return (status: LoadStatus.empty, data: null);
     }
 
     for (var i = 0; i < candidates.length; i++) {
@@ -81,24 +77,20 @@ class StreakStorage {
       }
       return (
         status: intact ? LoadStatus.ok : LoadStatus.recovered,
-        habit: parsed.habit,
-        relapses: parsed.relapses,
+        data: parsed.data,
       );
     }
 
     _setAside(candidates.first);
-    return (status: LoadStatus.unreadable, habit: null, relapses: const []);
+    return (status: LoadStatus.unreadable, data: null);
   }
 
   /// The unreadable document that was set aside, if any, so it can be exported.
   String? get damagedDocument => _readString(_kDamaged);
 
   /// Persist the full state. Called after every mutation.
-  Future<void> save(Habit habit, List<Relapse> relapses) {
-    final document = jsonEncode({
-      'habit': habit.toJson(),
-      'relapses': [for (final r in relapses) r.toJson()],
-    });
+  Future<void> save(Snapshot data) {
+    final document = jsonEncode(data);
     return _queue = _queue.then((_) => _write(document)).catchError((_) {});
   }
 
@@ -159,24 +151,16 @@ class StreakStorage {
     }
   }
 
-  /// Null when the habit itself can't be read. A damaged relapse entry is
-  /// skipped and counted, so one bad entry can't take the streak with it.
-  static ({Habit habit, List<Relapse> relapses, int skipped})? _parse(
-    String document,
-  ) {
+  /// Null when the habit itself can't be read. A damaged log entry is skipped
+  /// and counted, so one bad entry can't take the streak with it.
+  static ({Snapshot data, int skipped})? _parse(String document) {
     try {
-      final json = jsonDecode(document) as Map<String, dynamic>;
-      final habit = Habit.fromJson(json['habit'] as Map<String, dynamic>);
-      final relapses = <Relapse>[];
       var skipped = 0;
-      for (final entry in json['relapses'] as List? ?? const []) {
-        try {
-          relapses.add(Relapse.fromJson(entry as Map<String, dynamic>));
-        } catch (_) {
-          skipped++;
-        }
-      }
-      return (habit: habit, relapses: relapses, skipped: skipped);
+      final data = Snapshot.fromJson(
+        jsonDecode(document) as Map<String, dynamic>,
+        onDamaged: () => skipped++,
+      );
+      return (data: data, skipped: skipped);
     } catch (_) {
       return null;
     }

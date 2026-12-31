@@ -86,6 +86,15 @@ abstract final class TreeArt {
       );
     }
 
+    for (final light in tree.lights) {
+      paintLight(
+        canvas,
+        tree.point(light.r, light.angle),
+        light.craving.strength,
+        fade: light.current ? 1 : .7,
+      );
+    }
+
     // One soft light from the upper left, like polished wood.
     canvas.drawPath(
       bark,
@@ -95,6 +104,32 @@ abstract final class TreeArt {
           tree.edge * 1.25,
           const [Color(0x1FFFFFFF), Color(0x00FFFFFF)],
         ),
+    );
+  }
+
+  /// Radius of a light. The stronger the craving was, the bigger.
+  static double lightSize(int? strength) => 1.2 + .28 * (strength ?? 2.5);
+
+  static void paintLight(
+    Canvas canvas,
+    Offset at,
+    int? strength, {
+    double fade = 1,
+  }) {
+    final size = lightSize(strength);
+    canvas.drawCircle(
+      at,
+      size * 3.4,
+      Paint()
+        ..shader = ui.Gradient.radial(at, size * 3.4, [
+          const Color(0xFF6EE7B7).withValues(alpha: .60 * fade),
+          const Color(0x006EE7B7),
+        ]),
+    );
+    canvas.drawCircle(
+      at,
+      size,
+      Paint()..color = const Color(0xFFE9FFF6).withValues(alpha: fade),
     );
   }
 
@@ -148,6 +183,7 @@ class TreePainter extends CustomPainter {
     required this.grown,
     required this.pick,
     required this.still,
+    required this.spark,
     this.before,
     this.healing,
   });
@@ -164,6 +200,9 @@ class TreePainter extends CustomPainter {
 
   /// Reduced motion: only the minute ring moves.
   final bool still;
+
+  /// Runs once when a new craving has been beaten.
+  final Animation<double> spark;
 
   final FadingTree? before;
   final Animation<double>? healing;
@@ -203,6 +242,7 @@ class TreePainter extends CustomPainter {
     if (heal < 1) _paintRelapse(canvas, heal);
     final settled = g == 1 && heal == 1;
     if (settled && !still && pick == null) _paintHeartbeat(canvas);
+    if (settled && spark.value < 1) _paintSpark(canvas, spark.value);
     if (pick case final pick?) _paintPick(canvas, pick);
     if (settled || still) {
       _paintMinute(canvas, _track, tree.edge, pick == null ? 1 : .35);
@@ -257,6 +297,35 @@ class TreePainter extends CustomPainter {
           ).withValues(alpha: .55 * (1 - t) * near * near),
       );
     }
+  }
+
+  /// The newest light flares up, and a ring of light runs out from it.
+  void _paintSpark(Canvas canvas, double t) {
+    final light = tree.lights.firstOrNull;
+    if (light == null) return;
+    final at = tree.point(light.r, light.angle);
+    // Give the screen in front time to fade away.
+    final flare = ((t - .16) / .84).clamp(0.0, 1.0);
+    if (flare == 0) return;
+    final glow = math.sin(math.pi * math.pow(flare, .55));
+    canvas.drawCircle(
+      at,
+      30,
+      Paint()
+        ..shader = ui.Gradient.radial(at, 30, [
+          const Color(0xFFE9FFF6).withValues(alpha: .85 * glow),
+          const Color(0xFF6EE7B7).withValues(alpha: .30 * glow),
+          const Color(0x006EE7B7),
+        ], const [0, .3, 1]),
+    );
+    canvas.drawCircle(
+      at,
+      6 + 60 * Curves.easeOutCubic.transform(flare),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = const Color(0xFFA7F3D0).withValues(alpha: .7 * (1 - flare)),
+    );
   }
 
   void _paintPick(Canvas canvas, TreePick pick) {

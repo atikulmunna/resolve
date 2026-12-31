@@ -24,15 +24,14 @@ Future<void> showRelapseSheet(BuildContext context, HabitStore store) async {
   );
   if (entry == null) return;
 
-  final habit = store.habit;
-  final relapses = store.relapses;
+  final before = store.snapshot;
   store.logRelapse(mood: entry.mood, note: entry.note, at: entry.at);
   // A relapse in the past may not change anything on Home, so say it worked.
   if (entry.at != null) {
     showToast(
       messenger,
       'Relapse added.',
-      onUndo: () => store.restore(habit, relapses),
+      onUndo: () => store.restore(before),
     );
   }
 }

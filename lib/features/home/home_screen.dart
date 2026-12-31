@@ -11,8 +11,7 @@ import '../../core/widget_bridge.dart';
 import '../../data/backup.dart';
 import '../../data/habit_store.dart';
 import '../../data/streak_storage.dart';
-import '../../models/habit.dart';
-import '../../models/relapse.dart';
+import '../../models/snapshot.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -220,14 +219,14 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _saveBackup() async {
     try {
-      await Backup.share(widget.store.habit, widget.store.relapses);
+      await Backup.share(widget.store.snapshot);
     } catch (_) {
       _toast("Couldn't save the backup.");
     }
   }
 
   Future<void> _restoreBackup() async {
-    final ({Habit habit, List<Relapse> relapses})? data;
+    final Snapshot? data;
     try {
       data = await Backup.pickAndDecode();
     } on FormatException catch (e) {
@@ -243,12 +242,12 @@ class _HomeScreenState extends State<HomeScreen>
       context,
       title: 'Restore this backup?',
       message:
-          'This replaces your current streak and entire relapse history. '
+          'This replaces your current streak and everything you have logged. '
           'It cannot be undone.',
       confirmLabel: 'Restore',
     );
     if (!confirmed || !mounted) return;
-    widget.store.restore(data.habit, data.relapses);
+    widget.store.restore(data);
     _toast('Backup restored.');
   }
 
@@ -324,6 +323,7 @@ class _HomeScreenState extends State<HomeScreen>
               child: TreeView(
                 habit: habit,
                 relapses: store.relapses,
+                cravings: store.cravings,
                 relapsing: _finished != null,
                 clock: _clock,
                 onPick: (pick) => setState(() => _pick = pick),

@@ -6,6 +6,7 @@ import '../../data/habit_store.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/form_parts.dart';
+import '../../widgets/mark_page.dart';
 import '../create/habit_form.dart';
 import 'widgets/rings_mark.dart';
 
@@ -100,7 +101,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 }
 
-/// A picture, a few words and one button. Laid out like Home.
 class _Step extends StatelessWidget {
   const _Step({
     super.key,
@@ -123,69 +123,36 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (onBack case final back?) BackArrow(onTap: back),
-        Expanded(
-          // The mark takes what the words leave. With large text on a small
-          // screen it stops shrinking, and this scrolls.
-          child: CustomScrollView(
-            slivers: [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 140),
-                        child: mark,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: _words(),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    final back = onBack;
+    return MarkPage(
+      leading: back == null ? null : BackArrow(onTap: back),
+      mark: mark,
+      words: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.groteskStyle(
+              size: titleSize,
+              weight: 500,
+              letterSpacing: titleSize * -.025,
+              height: 1.1,
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-          child: PrimaryButton(label: action, onTap: onAction),
-        ),
-      ],
-    );
-  }
-
-  Widget _words() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.groteskStyle(
-            size: titleSize,
-            weight: 500,
-            letterSpacing: titleSize * -.025,
-            height: 1.1,
+          const SizedBox(height: 14),
+          Text(
+            text,
+            style: AppType.groteskStyle(
+              size: 17,
+              color: const Color(0xB3FFFFFF),
+              height: 1.5,
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          text,
-          style: AppType.groteskStyle(
-            size: 17,
-            color: const Color(0xB3FFFFFF),
-            height: 1.5,
-          ),
-        ),
-      ],
+        ],
+      ),
+      actions: PrimaryButton(label: action, onTap: onAction),
     );
   }
 }

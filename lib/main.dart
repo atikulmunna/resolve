@@ -11,9 +11,11 @@ import 'core/widget_bridge.dart';
 import 'data/habit_store.dart';
 import 'data/streak_storage.dart';
 import 'features/craving/craving_screen.dart';
+import 'models/craving.dart';
 import 'models/habit.dart';
 import 'models/mood.dart';
 import 'models/relapse.dart';
+import 'models/snapshot.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,6 +115,27 @@ void _seedDemo(HabitStore store) {
         note: note,
       ),
   ];
+  final cravings = <Craving>[
+    for (final (i, (daysAgo, hour, strength, trigger)) in const [
+      (1, 22, 3, Trigger.bored),
+      (3, 21, 5, Trigger.stressed),
+      (6, 23, 4, Trigger.tired),
+      (8, 14, 2, Trigger.people),
+      (12, 22, 4, Trigger.bored),
+      (17, 20, 3, Trigger.lonely),
+      (21, 23, 5, Trigger.bored),
+      (38, 21, 2, Trigger.reminder),
+      (55, 22, 4, Trigger.bored),
+    ].indexed)
+      Craving(
+        id: 'c$i',
+        habitId: habitId,
+        at: at(daysAgo, hour),
+        lastedMs: Duration(minutes: 4 + i % 5).inMilliseconds,
+        strength: strength,
+        trigger: trigger,
+      ),
+  ];
   final habit = Habit(
     id: habitId,
     name: 'No Social Media',
@@ -122,5 +145,5 @@ void _seedDemo(HabitStore store) {
     bestStreakMs: [for (final r in relapses) r.reachedMs].reduce(math.max),
   );
 
-  store.restore(habit, relapses);
+  store.restore(Snapshot(habit, relapses: relapses, cravings: cravings));
 }

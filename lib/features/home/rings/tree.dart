@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../../../models/craving.dart';
 import '../../../models/habit.dart';
 import '../../../models/relapse.dart';
 
@@ -50,13 +51,15 @@ class DayRing {
 
   /// Small natural variation, 0..1.
   final double tone;
+
+  /// Cravings beaten in these days.
+  int beaten = 0;
   late final double r;
 }
 
 /// A relapse. It sits at its time of day: midnight at the top, clockwise.
 class Scar {
-  Scar(this.attempt, this.at, this.reachedDays)
-    : angle = -math.pi / 2 + 2 * math.pi * (at.hour + at.minute / 60) / 24;
+  Scar(this.attempt, this.at, this.reachedDays) : angle = Tree.angleOf(at);
 
   final int attempt;
   final DateTime at;
@@ -66,6 +69,18 @@ class Scar {
   late final double gap;
   late final double width;
   late final double depth;
+}
+
+/// A craving that was beaten: a light on that day's ring, at its time of day.
+class Light {
+  const Light(this.craving, this.r, this.angle, {required this.current});
+
+  final Craving craving;
+  final double r;
+  final double angle;
+
+  /// Whether it belongs to the streak that is running now.
+  final bool current;
 }
 
 /// What a finger on the tree is pointing at.
@@ -80,6 +95,7 @@ class Tree {
     required this.attempts,
     required this.seed,
     required this.maxRadius,
+    this.cravings = const [],
     Tree? like,
   }) {
     _grow(like);
@@ -89,8 +105,14 @@ class Tree {
   final int seed;
   final double maxRadius;
 
+  /// Beaten cravings, newest first.
+  final List<Craving> cravings;
+
   final List<DayRing> rings = [];
   final List<Scar> scars = [];
+
+  /// In the order of [cravings].
+  final List<Light> lights = [];
 
   /// How much wood there is. Pass a tree as `like` to draw another at the same
   /// scale, so their rings line up.
@@ -173,6 +195,8 @@ class Tree {
       s.depth = math.min(5.5, 1.5 + s.r * .05);
     }
 
+    cravings.forEach(_place);
+
     // Waves and scars push the bark outward. Whatever the history, keep the
     // whole tree on screen.
     if (like != null) {
@@ -185,6 +209,27 @@ class Tree {
       _fit = math.min(1, (maxRadius + 10) / reach);
     }
   }
+
+  void _place(Craving craving) {
+    final a = attempts.lastIndexWhere((t) => !t.start.isAfter(craving.at));
+    if (a < 0) return; // from before the start, after that was moved
+    final day = craving.at.difference(attempts[a].start).inDays;
+    final ring = rings
+        .where((r) => r.attempt == a && day >= r.day - r.span && day < r.day)
+        .firstOrNull;
+    ring?.beaten++;
+    final current = a == attempts.length - 1;
+    // A day that isn't over has no ring yet, and one that ended in a relapse
+    // never got one.
+    final r = ring?.r ?? (current ? edge : scars[a].r);
+    lights.add(
+      Light(craving, r, angleOf(craving.at.toLocal()), current: current),
+    );
+  }
+
+  /// Midnight at the top, clockwise through the day.
+  static double angleOf(DateTime t) =>
+      -math.pi / 2 + 2 * math.pi * (t.hour + t.minute / 60) / 24;
 
   /// How many of the newest days keep a ring of their own, how many before them
   /// share weekly rings, and how many before those share four-week rings.
@@ -208,20 +253,36 @@ class Tree {
   }
 
   // The outline: a circle with a few slow waves, fixed by the seed.
-  late final List<double> _phase = [
+  late final List<double> _phase = _phasesOf(seed);
+
+  static List<double> _phasesOf(int seed) => [
     for (var i = 0; i < 4; i++) 2 * math.pi * unit(seed, -1 - i),
   ];
+
+  static double _waves(List<double> phase, double r, double theta) =>
+      1 +
+      .030 * math.sin(2 * theta + phase[0] + r * .006) +
+      .021 * math.sin(3 * theta + phase[1] - r * .010) +
+      .010 * math.sin(5 * theta + phase[2] + r * .018);
+
+  /// The outline this seed gives a ring of radius [r], at radius 1 and without
+  /// any history.
+  static Path wave(int seed, double r) {
+    final phase = _phasesOf(seed);
+    return Path()..addPolygon([
+      for (var i = 0; i < 120; i++)
+        Offset.fromDirection(
+          i * math.pi / 60,
+          _waves(phase, r, i * math.pi / 60),
+        ),
+    ], true);
+  }
 
   static const int _steps = 220;
 
   /// Distance from a ring's own centre at [theta], for a ring of radius [r].
   double _contour(double r, double theta) {
-    var out =
-        r *
-        (1 +
-            .030 * math.sin(2 * theta + _phase[0] + r * .006) +
-            .021 * math.sin(3 * theta + _phase[1] - r * .010) +
-            .010 * math.sin(5 * theta + _phase[2] + r * .018));
+    var out = r * _waves(_phase, r, theta);
     for (final s in scars) {
       if (r <= s.r + .01) continue;
       final d = _angleBetween(theta, s.angle) / s.width;

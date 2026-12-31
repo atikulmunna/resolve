@@ -53,8 +53,7 @@ class _CreateScreenState extends State<CreateScreen> {
     final store = widget.store;
     // There is only one habit, so a new one replaces everything logged so far.
     if (!await _confirmReplace() || !mounted) return;
-    final oldHabit = store.habit;
-    final oldRelapses = store.relapses;
+    final before = store.snapshot;
     final messenger = ScaffoldMessenger.of(context);
     store.createHabit(
       name: _draft.name.text.trim(),
@@ -65,24 +64,29 @@ class _CreateScreenState extends State<CreateScreen> {
     showToast(
       messenger,
       'New clock started.',
-      onUndo: () => store.restore(oldHabit, oldRelapses),
+      onUndo: () => store.restore(before),
     );
   }
 
   Future<bool> _confirmReplace() {
     final habit = widget.store.habit;
     final streak = Fmt.dh(Streak.since(habit.startedAt).elapsedMs);
-    final count = widget.store.relapseCount;
-    final log = switch (count) {
-      0 => 'your best streak',
-      1 => 'your best streak and 1 logged relapse',
-      _ => 'your best streak and $count logged relapses',
-    };
+    String some(int n, String one, String many) => n == 1 ? '1 $one' : '$n $many';
+    final relapses = widget.store.relapseCount;
+    final cravings = widget.store.cravings.length;
+    final log = [
+      'your best streak',
+      if (relapses > 0) some(relapses, 'relapse', 'relapses'),
+      if (cravings > 0) some(cravings, 'beaten craving', 'beaten cravings'),
+    ];
+    final all = log.length == 1
+        ? log.single
+        : '${log.take(log.length - 1).join(', ')} and ${log.last}';
     return showConfirmDialog(
       context,
       title: 'Replace your current habit?',
       message: 'This ends your $streak streak on “${habit.name}” and erases '
-          '$log. To keep a copy, save a backup in Settings first.',
+          '$all. To keep a copy, save a backup in Settings first.',
       confirmLabel: 'Replace',
       cancelLabel: 'Keep my streak',
     );

@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../core/milestones.dart';
 import '../../core/streak.dart';
 import '../../data/habit_store.dart';
+import '../../models/craving.dart';
 import '../../models/habit.dart';
 import '../../models/mood.dart';
 import '../../models/relapse.dart';
@@ -66,6 +67,7 @@ class _JourneyScreenState extends State<JourneyScreen>
               _statGrid(habit, relapses.length),
               _sectionLabel('WHAT TRIGGERS YOU', top: 26, bottom: 14),
               _insights(relapses),
+              ?_commonTrigger(widget.store.cravings),
               _sectionLabel('MILESTONES', top: 26, bottom: 14),
               _milestones(habit.startedAt),
               _sectionLabel('RELAPSE HISTORY', top: 26, bottom: 4),
@@ -190,10 +192,9 @@ class _JourneyScreenState extends State<JourneyScreen>
                     labelColor: AppColors.danger400.withValues(alpha: 0.55),
                   ),
                   _statCell(
-                    () => habit.name,
-                    'TRACKING',
+                    () => '${widget.store.cravings.length}',
+                    'CRAVINGS BEATEN',
                     AppColors.textHi,
-                    valueSize: 20,
                   ),
                 ],
               ),
@@ -296,6 +297,24 @@ class _JourneyScreenState extends State<JourneyScreen>
         const SizedBox(height: 10),
         _insightCaption('Most vulnerable ', peak, AppColors.danger400),
       ],
+    );
+  }
+
+  /// What sets off most cravings, once there are a few to compare.
+  Widget? _commonTrigger(List<Craving> cravings) {
+    final counts = <Trigger, int>{};
+    for (final c in cravings) {
+      if (c.trigger case final t?) counts[t] = (counts[t] ?? 0) + 1;
+    }
+    if (counts.values.fold(0, (sum, n) => sum + n) < 3) return null;
+    final top = counts.entries.reduce((a, b) => b.value > a.value ? b : a);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: _insightCaption(
+        'Most common craving trigger: ',
+        top.key.label.toLowerCase(),
+        AppColors.emerald300,
+      ),
     );
   }
 

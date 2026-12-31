@@ -1,19 +1,38 @@
-import 'dart:ui' as ui;
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format.dart';
+import '../../core/keep_awake.dart';
+import '../../core/streak.dart';
 import '../../data/habit_store.dart';
+import '../../models/craving.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/form_parts.dart';
+import '../../widgets/mark_page.dart';
+import '../home/readout.dart';
 import '../relapse/relapse_sheet.dart';
-import 'lung.dart';
+import 'breath.dart';
+import 'strength_picker.dart';
 
-/// Present the craving / panic tool (Tier-1 feature): a calm full-screen
-/// breathing guide for the moment of temptation. Fades in (not a slide-up) so
-/// it feels like a place to land, not another sheet.
-Future<void> showCraving(BuildContext context, HabitStore store) {
-  return Navigator.of(context).push(
+const _routeName = 'craving';
+
+/// Open craving mode (FR-10). It starts at once: no questions until it is over.
+Future<void> showCraving(BuildContext context, HabitStore store) async {
+  final navigator = Navigator.of(context);
+  // The widget's button can be tapped while this is already open.
+  var open = false;
+  navigator.popUntil((route) {
+    open = route.settings.name == _routeName;
+    return true;
+  });
+  if (open) return;
+
+  final slipped = await navigator.push<bool>(
     PageRouteBuilder(
-      opaque: true,
+      settings: const RouteSettings(name: _routeName),
       transitionDuration: const Duration(milliseconds: 420),
       pageBuilder: (_, _, _) => CravingScreen(store: store),
       transitionsBuilder: (_, animation, _, child) => FadeTransition(
@@ -22,12 +41,16 @@ Future<void> showCraving(BuildContext context, HabitStore store) {
       ),
     ),
   );
+  if ((slipped ?? false) && context.mounted) {
+    await showRelapseSheet(context, store);
+  }
 }
 
-/// A guided 4-7-8 breathing screen. One repeating clock drives an emerald orb
-/// that inhales (4s) · holds (7s) · exhales (8s); the user's own "why" sits
-/// below it, with a reassurance that the craving passes. Two calm exits: return
-/// to the timer, or a quiet path to log a slip if it happened.
+/// First breathing, with the user's own reason, for as long as it takes. Then,
+/// once it has passed, how strong it was and what set it off.
+///
+/// "It passed" saves the craving straight away. The details are optional and
+/// each is saved as it is tapped, so closing the app loses nothing.
 class CravingScreen extends StatefulWidget {
   const CravingScreen({super.key, required this.store});
 
@@ -39,29 +62,48 @@ class CravingScreen extends StatefulWidget {
 
 class _CravingScreenState extends State<CravingScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  // One master clock, mirroring Home: a per-frame repaint signal whose value is
-  // derived from wall time, and which pauses when the app is backgrounded.
-  late final AnimationController _clock;
+  /// Only says "draw again". The breath is read from the wall clock.
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
   final DateTime _openedAt = DateTime.now();
 
-  // 4-7-8, in seconds.
-  static const double _inhale = 4;
-  static const double _hold = 7;
-  static const double _exhale = 8;
-  static const double _cycle = _inhale + _hold + _exhale; // 19s
+  /// A phone forgotten on this screen should still be able to sleep.
+  final Timer _sleepAgain = Timer(
+    const Duration(minutes: 20),
+    () => KeepAwake.set(false),
+  );
+
+  BreathPhase _phase = BreathPhase.inhale;
+
+  /// The saved craving, once it has passed.
+  String? _id;
+  int? _strength;
+  Trigger? _trigger;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _clock = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 1),
-    )..repeat();
+    KeepAwake.set(true);
+    _clock
+      ..addListener(_onTick)
+      ..repeat();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sleepAgain.cancel();
+    KeepAwake.set(false);
+    _clock.dispose();
+    super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_id != null) return;
     if (state == AppLifecycleState.resumed) {
       if (!_clock.isAnimating) _clock.repeat();
     } else {
@@ -69,249 +111,197 @@ class _CravingScreenState extends State<CravingScreen>
     }
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _clock.dispose();
-    super.dispose();
+  Duration get _elapsed {
+    final e = DateTime.now().difference(_openedAt);
+    return e.isNegative ? Duration.zero : e;
   }
 
-  double get _elapsed =>
-      DateTime.now().difference(_openedAt).inMilliseconds / 1000;
+  Breath _breath() => Breath.at(_elapsed);
 
-  /// The current breath: a 0..1 lung fill and a label, from seconds-in-cycle.
-  /// Fills on the inhale, holds full, drains on the exhale (the 4-7-8 rhythm).
-  ({double fill, String label}) _breath() {
-    final s = _elapsed % _cycle;
-    if (s < _inhale) {
-      final t = Curves.easeInOut.transform(s / _inhale);
-      return (fill: t, label: 'Breathe in');
-    }
-    if (s < _inhale + _hold) {
-      return (fill: 1.0, label: 'Hold');
-    }
-    final t = Curves.easeInOut.transform((s - _inhale - _hold) / _exhale);
-    return (fill: 1.0 - t, label: 'Breathe out');
+  /// A tap in the hand at every change, so it can be followed with eyes closed.
+  void _onTick() {
+    final phase = _breath().phase;
+    if (phase == _phase) return;
+    _phase = phase;
+    HapticFeedback.lightImpact();
   }
 
-  void _logSlip() {
-    Navigator.of(context).pop(); // leave the craving screen first
-    showRelapseSheet(context, widget.store);
+  void _passed() {
+    HapticFeedback.mediumImpact();
+    _clock.stop();
+    KeepAwake.set(false);
+    setState(() => _id = widget.store.beatCraving(since: _openedAt));
+  }
+
+  void _describe({int? strength, Trigger? trigger}) {
+    setState(() {
+      _strength = strength;
+      _trigger = trigger;
+    });
+    widget.store.describeCraving(_id!, strength: strength, trigger: trigger);
   }
 
   @override
   Widget build(BuildContext context) {
-    final why = widget.store.habit.why;
-    final hasWhy = why != null && why.trim().isNotEmpty;
-
     return Scaffold(
       backgroundColor: AppColors.black,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.32),
-            radius: 1.1,
-            colors: [Color(0xFF0C2119), Color(0xFF040F0B), Color(0xFF000000)],
-            stops: [0.0, 0.55, 1.0],
-          ),
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(30, 12, 30, 24),
-            child: Column(
-              children: [
-                // Close (x): top-left, calm.
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: _iconButton(
-                    Icons.close,
-                    () => Navigator.of(context).pop(),
-                  ),
-                ),
-                const Spacer(),
-                _lung(),
-                const SizedBox(height: 34),
-                Text(
-                  'THIS WILL PASS',
-                  textAlign: TextAlign.center,
-                  style: AppType.oswaldStyle(
-                    size: 12,
-                    letterSpacing: 4,
-                    color: AppColors.emerald400.withValues(alpha: 0.85),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: Text(
-                    hasWhy
-                        ? '“${why.trim()}”'
-                        : 'The urge peaks and fades. Ride it out, and '
-                            'you stay who you decided to be.',
-                    textAlign: TextAlign.center,
-                    style: AppType.groteskStyle(
-                      size: hasWhy ? 17 : 15,
-                      color: AppColors.textHi.withValues(alpha: 0.92),
-                      height: 1.55,
-                    ),
-                  ),
-                ),
-                if (hasWhy) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    'This is why. Cravings pass in minutes, but this stays.',
-                    textAlign: TextAlign.center,
-                    style: AppType.groteskStyle(
-                      size: 13,
-                      color: AppColors.textMute,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                _primaryButton("I'M OK NOW", () => Navigator.of(context).pop()),
-                const SizedBox(height: 6),
-                TextButton(
-                  onPressed: _logSlip,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textMute,
-                  ),
-                  child: Text(
-                    'I slipped, log it',
-                    style: AppType.oswaldStyle(
-                      size: 11,
-                      letterSpacing: 1.5,
-                      color: AppColors.textMute,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+      body: SafeArea(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 420),
+          child: _id == null ? _breathing() : _afterwards(),
         ),
       ),
     );
   }
 
-  Widget _lung() {
-    return AnimatedBuilder(
-      animation: _clock,
-      builder: (context, _) {
-        final b = _breath();
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 250,
-              height: 250,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  // Halo behind the lung, brightens as it fills with breath.
-                  Opacity(
-                    opacity: 0.22 + 0.5 * b.fill,
-                    child: Transform.scale(
-                      scale: 0.85 + 0.2 * b.fill,
-                      child: ImageFiltered(
-                        imageFilter:
-                            ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                        child: Container(
-                          width: 190,
-                          height: 200,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                AppColors.emerald500.withValues(alpha: 0.6),
-                                AppColors.emerald500.withValues(alpha: 0.0),
-                              ],
-                              stops: const [0.0, 0.72],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  CustomPaint(
-                    size: const Size(210, 234),
-                    painter: LungPainter(fill: b.fill, t: _elapsed),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              b.label.toUpperCase(),
-              style: AppType.oswaldStyle(
-                size: 15,
-                letterSpacing: 4,
-                color: AppColors.textMint,
-              ),
-            ),
-          ],
-        );
-      },
+  Reading _reading() {
+    final b = _breath();
+    final e = _elapsed;
+    return (
+      big: '${b.left}',
+      unit: b.phase.label,
+      under: '${e.inMinutes}:${Streak.two(e.inSeconds % 60)} so far',
+      note: '',
+      past: false,
+      relapse: false,
+      spoken: '${b.phase.label}, ${b.phase.seconds} seconds',
     );
   }
 
-  Widget _iconButton(IconData icon, VoidCallback onTap) {
-    return Material(
-      color: Colors.transparent,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Icon(
-            icon,
-            size: 22,
-            color: AppColors.textHi.withValues(alpha: 0.7),
+  Widget _breathing() {
+    final why = widget.store.habit.why?.trim() ?? '';
+    return MarkPage(
+      key: const ValueKey('breathing'),
+      leading: BackArrow(
+        icon: Icons.close,
+        onTap: () => Navigator.of(context).pop(),
+      ),
+      mark: ExcludeSemantics(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: BreathPainter(
+              repaint: _clock,
+              seed: widget.store.habit.treeSeed,
+              breath: _breath,
+              still: MediaQuery.disableAnimationsOf(context),
+            ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _primaryButton(String label, VoidCallback onTap) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.emerald400, AppColors.emerald600],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.emerald500.withValues(alpha: 0.4),
-            blurRadius: 30,
-            offset: const Offset(0, 10),
+      words: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Readout.numbers(clock: _clock, read: _reading),
+          const SizedBox(height: 16),
+          Text(
+            why.isEmpty
+                ? 'It builds, it peaks and it fades. You only have to outlast '
+                      'it.'
+                : '“$why”',
+            maxLines: 5,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.groteskStyle(size: 19, height: 1.4),
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Container(
-            width: double.infinity,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              label,
-              style: AppType.oswaldStyle(
-                size: 14,
-                weight: 600,
-                letterSpacing: 2,
-                color: const Color(0xFF04140E),
-              ),
-            ),
+      actions: Column(
+        children: [
+          PrimaryButton(label: 'It passed', onTap: _passed),
+          const SizedBox(height: 4),
+          SecondaryButton(
+            label: 'I relapsed',
+            onTap: () => Navigator.of(context).pop(true),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _afterwards() {
+    final beaten = widget.store.cravings;
+    final lasted = Fmt.length(
+      Streak(
+        Duration(
+          milliseconds: beaten.firstWhere((c) => c.id == _id).lastedMs,
         ),
       ),
+    );
+    return Column(
+      key: const ValueKey('afterwards'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 56, 24, 12),
+            children: [
+              Text(
+                'You outlasted it',
+                style: AppType.groteskStyle(
+                  size: 32,
+                  weight: 500,
+                  letterSpacing: -.6,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                beaten.length == 1
+                    ? 'It took $lasted. Your first beaten craving is now a '
+                          'light on your tree.'
+                    : 'It took $lasted. That makes ${beaten.length} beaten, '
+                          'each one a light on your tree.',
+                style: AppType.groteskStyle(
+                  size: 17,
+                  color: const Color(0xB3FFFFFF),
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 32),
+              const FieldLabel('How strong was it?'),
+              StrengthPicker(
+                value: _strength,
+                onChanged: (strength) =>
+                    _describe(strength: strength, trigger: _trigger),
+              ),
+              const SizedBox(height: 30),
+              const FieldLabel('What set it off?'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in Trigger.values)
+                    ChoicePill(
+                      label: t.label,
+                      selected: t == _trigger,
+                      onTap: () => _describe(
+                        strength: _strength,
+                        trigger: t == _trigger ? null : t,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Both are optional. The stronger it was, the bigger its light, '
+                'and Journey shows what sets most of them off.',
+                style: AppType.groteskStyle(
+                  size: 15,
+                  color: const Color(0x99FFFFFF),
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          child: PrimaryButton(
+            label: 'Done',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ),
+      ],
     );
   }
 }

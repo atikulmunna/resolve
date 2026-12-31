@@ -6,6 +6,7 @@ import 'package:resolve/data/streak_storage.dart';
 import 'package:resolve/models/habit.dart';
 import 'package:resolve/models/mood.dart';
 import 'package:resolve/models/relapse.dart';
+import 'package:resolve/models/snapshot.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _state = 'resolve.state.v2';
@@ -55,12 +56,14 @@ void main() {
 
   test('a save survives a reopen', () async {
     final (storage, _) = await _open({});
-    await storage.save(_habit(), [_relapse('r2'), _relapse('r1')]);
+    await storage.save(
+      Snapshot(_habit(), relapses: [_relapse('r2'), _relapse('r1')]),
+    );
 
     final loaded = (await StreakStorage.open()).load();
     expect(loaded.status, LoadStatus.ok);
-    expect(loaded.habit!.toJson(), _habit().toJson());
-    expect(loaded.relapses.map((r) => r.id), ['r2', 'r1']);
+    expect(loaded.data!.habit.toJson(), _habit().toJson());
+    expect(loaded.data!.relapses.map((r) => r.id), ['r2', 'r1']);
   });
 
   test('1.0.0 data moves over, and the old values go only after that', () async {
@@ -71,11 +74,11 @@ void main() {
 
     final loaded = storage.load();
     expect(loaded.status, LoadStatus.ok);
-    expect(loaded.habit!.toJson(), _habit().toJson());
-    expect(loaded.relapses.single.toJson(), _relapse('r1').toJson());
+    expect(loaded.data!.habit.toJson(), _habit().toJson());
+    expect(loaded.data!.relapses.single.toJson(), _relapse('r1').toJson());
     expect(prefs.containsKey(_legacyHabit), isTrue);
 
-    await storage.save(loaded.habit!, loaded.relapses);
+    await storage.save(loaded.data!);
     expect(prefs.containsKey(_state), isTrue);
     expect(prefs.containsKey(_legacyHabit), isFalse);
     expect(prefs.containsKey(_legacyRelapses), isFalse);
@@ -91,10 +94,10 @@ void main() {
 
     final loaded = storage.load();
     expect(loaded.status, LoadStatus.recovered);
-    expect(loaded.habit!.startedAt, _start);
-    expect(loaded.relapses.map((r) => r.id), ['r2', 'r1']);
+    expect(loaded.data!.habit.startedAt, _start);
+    expect(loaded.data!.relapses.map((r) => r.id), ['r2', 'r1']);
 
-    await storage.save(loaded.habit!, loaded.relapses);
+    await storage.save(loaded.data!);
     expect(prefs.getString(_damaged), document);
   });
 
@@ -105,7 +108,7 @@ void main() {
     });
     final loaded = storage.load();
     expect(loaded.status, LoadStatus.recovered);
-    expect(loaded.relapses.single.id, 'r1');
+    expect(loaded.data!.relapses.single.id, 'r1');
   });
 
   test('a damaged file falls back to the last good copy', () async {
@@ -114,9 +117,9 @@ void main() {
 
     final loaded = storage.load();
     expect(loaded.status, LoadStatus.recovered);
-    expect(loaded.habit!.name, 'Good copy');
+    expect(loaded.data!.habit.name, 'Good copy');
 
-    await storage.save(loaded.habit!, loaded.relapses);
+    await storage.save(loaded.data!);
     expect(prefs.getString(_damaged), '{"habit": {');
     expect(prefs.getString(_previous), good, reason: 'fallback stays good');
     expect((await StreakStorage.open()).load().status, LoadStatus.ok);
@@ -130,16 +133,16 @@ void main() {
     expect(store.isConfigured, isFalse);
     expect(prefs.getString(_state), 'not json', reason: 'loading never wipes');
 
-    await storage.save(_habit(), []);
+    await storage.save(Snapshot(_habit()));
     expect(prefs.getString(_damaged), 'not json');
     expect(store.damagedDocument, 'not json');
   });
 
   test('each save keeps the one before it, in order', () async {
     final (storage, prefs) = await _open({});
-    storage.save(_habit(name: 'one'), []);
-    storage.save(_habit(name: 'two'), []);
-    await storage.save(_habit(name: 'three'), []);
+    storage.save(Snapshot(_habit(name: 'one')));
+    storage.save(Snapshot(_habit(name: 'two')));
+    await storage.save(Snapshot(_habit(name: 'three')));
 
     String nameIn(String key) => (jsonDecode(prefs.getString(key)!)
         as Map<String, dynamic>)['habit']['name'] as String;
@@ -182,8 +185,8 @@ void main() {
     final storage = await StreakStorage.open();
     final loaded = storage.load();
     expect(loaded.status, LoadStatus.recovered);
-    expect(loaded.habit?.startedAt, _start);
-    await storage.save(loaded.habit!, loaded.relapses);
+    expect(loaded.data!.habit.startedAt, _start);
+    await storage.save(loaded.data!);
     expect(storage.damagedDocument, contains('not a list'));
   });
 }

@@ -23,7 +23,7 @@ class RecoveryScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final data = await Backup.pickAndDecode();
-      if (data != null) store.restore(data.habit, data.relapses);
+      if (data != null) store.restore(data);
     } on FormatException catch (e) {
       showToast(messenger, e.message);
     } catch (_) {

@@ -177,11 +177,16 @@ class FormTextField extends StatelessWidget {
   }
 }
 
-/// The back arrow on full-screen forms.
+/// The way back out of a full screen.
 class BackArrow extends StatelessWidget {
-  const BackArrow({super.key, required this.onTap});
+  const BackArrow({
+    super.key,
+    required this.onTap,
+    this.icon = Icons.arrow_back,
+  });
 
   final VoidCallback onTap;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Align(
@@ -192,7 +197,7 @@ class BackArrow extends StatelessWidget {
         onPressed: onTap,
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        icon: const Icon(Icons.arrow_back, color: Color(0xCCFFFFFF)),
+        icon: Icon(icon, color: const Color(0xCCFFFFFF)),
       ),
     ),
   );

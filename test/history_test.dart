@@ -5,7 +5,7 @@ import 'package:resolve/core/clean_days.dart';
 import 'package:resolve/data/habit_store.dart';
 import 'package:resolve/features/home/rings/tree.dart';
 import 'package:resolve/models/mood.dart';
-import 'package:resolve/models/relapse.dart';
+import 'package:resolve/models/snapshot.dart';
 
 const _day = Duration(days: 1);
 
@@ -128,8 +128,7 @@ void main() {
       final store = _started(30);
       final habit = store.habit;
       store.restore(
-        habit.copyWith(bestStreakMs: (_day * 200).inMilliseconds),
-        const [],
+        Snapshot(habit.copyWith(bestStreakMs: (_day * 200).inMilliseconds)),
       );
       _relapse(store, 10);
       expect(_bestDays(store), 200);
@@ -207,7 +206,9 @@ void main() {
   test('damaged order in a backup is put right', () {
     final store = HabitStore.sample();
     final log = store.relapses;
-    store.restore(store.habit, <Relapse>[log[1], log[2], log[0]]);
+    store.restore(
+      Snapshot(store.habit, relapses: [log[1], log[2], log[0]]),
+    );
     expect([for (final r in store.relapses) r.id], ['r1', 'r2', 'r3']);
     _expectUnbroken(store);
   });
