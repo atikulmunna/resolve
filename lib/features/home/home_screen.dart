@@ -7,10 +7,12 @@ import '../../core/transitions.dart';
 import '../../core/widget_bridge.dart';
 import '../../data/backup.dart';
 import '../../data/habit_store.dart';
+import '../../data/streak_storage.dart';
 import '../../models/habit.dart';
 import '../../models/relapse.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../celebration/celebration_screen.dart';
 import '../craving/craving_screen.dart';
 import '../create/create_screen.dart';
@@ -62,6 +64,15 @@ class _HomeScreenState extends State<HomeScreen>
     )..repeat();
     // The same clock detects milestone crossings (FR-4.2).
     _clock.addListener(_maybeCelebrate);
+
+    if (widget.store.loadStatus == LoadStatus.recovered) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _toast(
+          'Some saved data was damaged. Your streak was recovered, but a recent '
+          'change may be missing.',
+        ),
+      );
+    }
   }
 
   /// Auto-present the celebration the first time the live streak crosses a
@@ -153,59 +164,20 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (data == null || !mounted) return; // cancelled
 
-    final confirmed = await _confirmImport();
-    if (confirmed != true || !mounted) return;
+    if (!await _confirmImport() || !mounted) return;
 
     widget.store.restore(data.habit, data.relapses);
     _toast('Backup restored.');
   }
 
   /// Destructive-action confirm: importing replaces the current streak + log.
-  Future<bool?> _confirmImport() {
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF0C1512),
-        title: Text(
-          'Restore this backup?',
-          style: AppType.oswaldStyle(size: 16, letterSpacing: 1),
-        ),
-        content: Text(
-          'This replaces your current streak and entire relapse history. '
-          'It cannot be undone.',
-          style: AppType.groteskStyle(
-            size: 13.5,
-            color: AppColors.textMute,
-            height: 1.45,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'CANCEL',
-              style: AppType.oswaldStyle(
-                size: 12,
-                letterSpacing: 1,
-                color: AppColors.textMute,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              'RESTORE',
-              style: AppType.oswaldStyle(
-                size: 12,
-                letterSpacing: 1,
-                color: AppColors.danger300,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<bool> _confirmImport() => showConfirmDialog(
+        context,
+        title: 'Restore this backup?',
+        message: 'This replaces your current streak and entire relapse history. '
+            'It cannot be undone.',
+        confirmLabel: 'RESTORE',
+      );
 
   void _toast(String message) {
     if (!mounted) return;
@@ -302,7 +274,8 @@ class _HomeScreenState extends State<HomeScreen>
                             _quote(),
                             const SizedBox(height: 26),
                             StatChips(
-                              bestStreak: Fmt.dh(habit.bestStreakMs),
+                              clock: _clock,
+                              bestStreak: () => Fmt.dh(habit.bestMs()),
                               relapses: store.relapseCount,
                               successRate: habit.successRate,
                             ),

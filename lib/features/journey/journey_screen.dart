@@ -5,11 +5,13 @@ import '../../core/format.dart';
 import '../../core/milestones.dart';
 import '../../core/streak.dart';
 import '../../data/habit_store.dart';
+import '../../models/habit.dart';
 import '../../models/mood.dart';
 import '../../models/relapse.dart';
 import '../celebration/celebration_screen.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/live_text.dart';
 import '../../widgets/milestone_dot.dart';
 import '../../widgets/overlay_scaffold.dart';
 
@@ -61,12 +63,7 @@ class _JourneyScreenState extends State<JourneyScreen>
             physics: const BouncingScrollPhysics(),
             children: [
               _hero(habit.startedAt),
-              _statGrid(
-                habit.name,
-                habit.bestStreakMs,
-                habit.successRate,
-                relapses.length,
-              ),
+              _statGrid(habit, relapses.length),
               _sectionLabel('WHAT TRIGGERS YOU', top: 26, bottom: 14),
               _insights(relapses),
               _sectionLabel('MILESTONES', top: 26, bottom: 14),
@@ -154,7 +151,7 @@ class _JourneyScreenState extends State<JourneyScreen>
   }
 
   // 2×2 grid divided only by hairlines - no fills.
-  Widget _statGrid(String name, int bestMs, int success, int relapses) {
+  Widget _statGrid(Habit habit, int relapses) {
     return DecoratedBox(
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: _hair)),
@@ -166,14 +163,14 @@ class _JourneyScreenState extends State<JourneyScreen>
               child: Row(
                 children: [
                   _statCell(
-                    Fmt.dh(bestMs),
+                    () => Fmt.dh(habit.bestMs()),
                     'BEST STREAK',
                     AppColors.textHi,
                     right: true,
                     bottom: true,
                   ),
                   _statCell(
-                    '$success%',
+                    () => '${habit.successRate}%',
                     'SUCCESS RATE',
                     AppColors.emerald400,
                     bottom: true,
@@ -185,14 +182,19 @@ class _JourneyScreenState extends State<JourneyScreen>
               child: Row(
                 children: [
                   _statCell(
-                    '$relapses',
+                    () => '$relapses',
                     'TOTAL RELAPSES',
                     AppColors.danger400,
                     right: true,
                     valueSize: 26,
                     labelColor: AppColors.danger400.withValues(alpha: 0.55),
                   ),
-                  _statCell(name, 'TRACKING', AppColors.textHi, valueSize: 20),
+                  _statCell(
+                    () => habit.name,
+                    'TRACKING',
+                    AppColors.textHi,
+                    valueSize: 20,
+                  ),
                 ],
               ),
             ),
@@ -203,7 +205,7 @@ class _JourneyScreenState extends State<JourneyScreen>
   }
 
   Widget _statCell(
-    String value,
+    String Function() value,
     String label,
     Color valueColor, {
     bool right = false,
@@ -224,8 +226,9 @@ class _JourneyScreenState extends State<JourneyScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                value,
+              LiveText(
+                clock: _clock,
+                text: value,
                 textAlign: TextAlign.center,
                 style: AppType.groteskStyle(
                   size: valueSize,

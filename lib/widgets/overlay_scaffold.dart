@@ -11,13 +11,15 @@ class OverlayScaffold extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
-    required this.onBack,
+    this.onBack,
     this.footer,
   });
 
   final String title;
   final Widget body;
-  final VoidCallback onBack;
+
+  /// Hides the back button when null, for screens with nowhere to go back to.
+  final VoidCallback? onBack;
   final Widget? footer;
 
   @override
@@ -42,18 +44,19 @@ class OverlayScaffold extends StatelessWidget {
                 child: Row(
                   children: [
                     // Bare back chevron - no container.
-                    GestureDetector(
-                      onTap: onBack,
-                      behavior: HitTestBehavior.opaque,
-                      child: const Padding(
-                        padding: EdgeInsets.all(8), // ≥44dp hit target
-                        child: Icon(
-                          Icons.chevron_left,
-                          size: 34,
-                          color: Color(0xFFDFF7EE),
+                    if (onBack != null)
+                      GestureDetector(
+                        onTap: onBack,
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8), // ≥44dp hit target
+                          child: Icon(
+                            Icons.chevron_left,
+                            size: 34,
+                            color: Color(0xFFDFF7EE),
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(width: 8),
                     Text(
                       title,

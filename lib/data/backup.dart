@@ -53,14 +53,25 @@ class Backup {
   }
 
   /// Write the backup to a temp file and open the system share sheet.
-  static Future<void> share(Habit habit, List<Relapse> relapses) async {
+  static Future<void> share(Habit habit, List<Relapse> relapses) =>
+      _shareFile('resolve-backup', 'Resolve backup', encode(habit, relapses));
+
+  /// Share saved data that couldn't be read, exactly as it was stored.
+  static Future<void> shareDamaged(String document) =>
+      _shareFile('resolve-damaged', 'Resolve damaged data', document);
+
+  static Future<void> _shareFile(
+    String name,
+    String subject,
+    String content,
+  ) async {
     final dir = await getTemporaryDirectory();
     final stamp = DateTime.now().toIso8601String().split('T').first; // yyyy-MM-dd
-    final file = File('${dir.path}/resolve-backup-$stamp.json');
-    await file.writeAsString(encode(habit, relapses));
+    final file = File('${dir.path}/$name-$stamp.json');
+    await file.writeAsString(content);
     await Share.shareXFiles(
       [XFile(file.path, mimeType: 'application/json')],
-      subject: 'Resolve backup',
+      subject: subject,
     );
   }
 

@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import '../core/streak.dart';
+
 /// The single tracked habit (SRS §4).
 ///
 /// [startedAt] is the current streak origin, stored in UTC to survive
@@ -21,8 +25,13 @@ class Habit {
   /// Current streak origin (UTC, millisecond precision).
   final DateTime startedAt;
 
-  /// Longest streak ever reached across attempts, in milliseconds.
+  /// Longest finished streak across attempts, in milliseconds. See [bestMs].
   final int bestStreakMs;
+
+  /// The best streak right now. [bestStreakMs] only moves when a streak ends, so
+  /// a first or record-breaking run has to be counted live.
+  int bestMs({DateTime? now}) =>
+      math.max(bestStreakMs, Streak.since(startedAt, now: now).elapsedMs);
 
   /// Rolling 0-100 consistency score (SRS §4.6).
   final int successRate;

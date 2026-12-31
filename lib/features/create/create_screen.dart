@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/format.dart';
+import '../../core/streak.dart';
 import '../../data/habit_store.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/overlay_scaffold.dart';
 
 /// Create ("New Habit") - slide-up overlay (Design Spec §3.3 / FR-1).
@@ -44,14 +47,60 @@ class _CreateScreenState extends State<CreateScreen> {
 
   bool get _canStart => _name.text.trim().isNotEmpty;
 
-  void _start() {
+  Future<void> _start() async {
     if (!_canStart) return;
+    final store = widget.store;
     if (widget.edit) {
-      widget.store.editHabit(name: _name.text.trim(), why: _why.text);
-    } else {
-      widget.store.createHabit(name: _name.text.trim(), why: _why.text);
+      store.editHabit(name: _name.text.trim(), why: _why.text);
+      Navigator.of(context).pop();
+      return;
     }
+
+    // There is only one habit, so a new one replaces everything logged so far.
+    if (!await _confirmReplace() || !mounted) return;
+    final oldHabit = store.habit;
+    final oldRelapses = store.relapses;
+    final messenger = ScaffoldMessenger.of(context);
+    store.createHabit(name: _name.text.trim(), why: _why.text);
     Navigator.of(context).pop();
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF0C1512),
+          duration: const Duration(seconds: 10),
+          persist: false,
+          content: Text(
+            'New clock started.',
+            style: AppType.groteskStyle(size: 13, color: AppColors.textHi),
+          ),
+          action: SnackBarAction(
+            label: 'UNDO',
+            textColor: AppColors.emerald400,
+            onPressed: () => store.restore(oldHabit, oldRelapses),
+          ),
+        ),
+      );
+  }
+
+  Future<bool> _confirmReplace() {
+    final habit = widget.store.habit;
+    final streak = Fmt.dh(Streak.since(habit.startedAt).elapsedMs);
+    final count = widget.store.relapseCount;
+    final log = switch (count) {
+      0 => 'your best streak',
+      1 => 'your best streak and 1 logged relapse',
+      _ => 'your best streak and $count logged relapses',
+    };
+    return showConfirmDialog(
+      context,
+      title: 'Replace your current habit?',
+      message: 'This ends your $streak streak on “${habit.name}” and erases '
+          '$log. To keep a copy, export a backup from the menu first.',
+      confirmLabel: 'REPLACE',
+      cancelLabel: 'KEEP MY STREAK',
+    );
   }
 
   @override

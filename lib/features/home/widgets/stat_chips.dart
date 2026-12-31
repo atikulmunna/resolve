@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_typography.dart';
+import '../../../widgets/live_text.dart';
 
 /// Three floating-glass stat chips (Design Spec §3.1): Best Streak · Relapses
 /// (red) · Success. The gradient + blur + `0 16px 32px` shadow lift them off
@@ -10,12 +11,16 @@ import '../../../theme/app_typography.dart';
 class StatChips extends StatelessWidget {
   const StatChips({
     super.key,
+    required this.clock,
     required this.bestStreak,
     required this.relapses,
     required this.successRate,
   });
 
-  final String bestStreak;
+  final Listenable clock;
+
+  /// Read live, since the running streak can be the best one.
+  final String Function() bestStreak;
   final int relapses;
   final int successRate;
 
@@ -26,14 +31,14 @@ class StatChips extends StatelessWidget {
         _chip(bestStreak, 'BEST STREAK', AppColors.textHi, AppColors.textFaint),
         const SizedBox(width: 11),
         _chip(
-          '$relapses',
+          () => '$relapses',
           'RELAPSES',
           AppColors.danger400,
           AppColors.danger400.withValues(alpha: 0.55),
         ),
         const SizedBox(width: 11),
         _chip(
-          '$successRate%',
+          () => '$successRate%',
           'SUCCESS',
           AppColors.emerald400,
           AppColors.emerald400.withValues(alpha: 0.6),
@@ -42,7 +47,12 @@ class StatChips extends StatelessWidget {
     );
   }
 
-  Widget _chip(String value, String label, Color valueColor, Color labelColor) {
+  Widget _chip(
+    String Function() value,
+    String label,
+    Color valueColor,
+    Color labelColor,
+  ) {
     return Expanded(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
@@ -72,8 +82,9 @@ class StatChips extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  value,
+                LiveText(
+                  clock: clock,
+                  text: value,
                   style: AppType.groteskStyle(
                     size: 19,
                     weight: 600,

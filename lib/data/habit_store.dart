@@ -18,11 +18,23 @@ import 'streak_storage.dart';
 /// Everything is keyed by habitId so multi-habit is a data change, not a
 /// rewrite (SRS §7).
 class HabitStore extends ChangeNotifier {
-  HabitStore._(this._storage, this._habit, this._relapses);
+  HabitStore._(
+    this._storage,
+    this._habit,
+    this._relapses, [
+    this.loadStatus = LoadStatus.ok,
+  ]);
 
   final StreakStorage? _storage;
   Habit? _habit;
   List<Relapse> _relapses;
+
+  /// How loading went. When it is [LoadStatus.unreadable] the app must say so
+  /// instead of showing onboarding as if this were a first run.
+  final LoadStatus loadStatus;
+
+  /// The saved data that couldn't be read, kept so it can be exported.
+  String? get damagedDocument => _storage?.damagedDocument;
 
   /// Whether a habit has been created yet. False on first launch → the app
   /// shows onboarding instead of Home.
@@ -41,10 +53,12 @@ class HabitStore extends ChangeNotifier {
   /// unconfigured store so the app can present the welcome flow.
   static Future<HabitStore> load(StreakStorage storage) async {
     final saved = storage.load();
-    if (saved != null) {
-      return HabitStore._(storage, saved.habit, saved.relapses);
-    }
-    return HabitStore._(storage, null, <Relapse>[]);
+    final store =
+        HabitStore._(storage, saved.habit, saved.relapses, saved.status);
+    // Rewrite straight away: this moves 1.0.0 data to the current format and
+    // replaces a damaged document with the recovered one.
+    store._persist();
+    return store;
   }
 
   /// In-memory store seeded with sample data - for tests / previews only
@@ -54,9 +68,8 @@ class HabitStore extends ChangeNotifier {
     return HabitStore._(null, seed.habit, seed.relapses);
   }
 
-  // Persist the full state. Fire-and-forget: shared_preferences serializes
-  // writes internally, and every mutation calls this right after updating state
-  // so the write is enqueued before any subsequent kill (NFR-6).
+  // Persist the full state. Fire-and-forget: storage queues the writes in order,
+  // and every mutation calls this right after updating state (NFR-6).
   void _persist() {
     final storage = _storage;
     final habit = _habit;

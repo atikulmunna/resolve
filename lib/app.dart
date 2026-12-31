@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'data/habit_store.dart';
+import 'data/streak_storage.dart';
 import 'features/home/home_screen.dart';
 import 'features/onboarding/onboarding_flow.dart';
+import 'features/recovery/recovery_screen.dart';
 import 'theme/app_theme.dart';
 
 /// Navigator for the whole app, so out-of-tree events (the home-screen widget's
@@ -21,6 +23,9 @@ class ResolveApp extends StatefulWidget {
 }
 
 class _ResolveAppState extends State<ResolveApp> {
+  /// Set once the user chooses to move on from unreadable data.
+  bool _startFresh = false;
+
   @override
   void dispose() {
     widget.store.dispose();
@@ -42,15 +47,25 @@ class _ResolveAppState extends State<ResolveApp> {
           return AnimatedSwitcher(
             duration: const Duration(milliseconds: 600),
             switchInCurve: Curves.easeOut,
-            child: widget.store.isConfigured
-                ? HomeScreen(key: const ValueKey('home'), store: widget.store)
-                : OnboardingFlow(
-                    key: const ValueKey('onboarding'),
-                    store: widget.store,
-                  ),
+            child: _screen(),
           );
         },
       ),
     );
+  }
+
+  Widget _screen() {
+    final store = widget.store;
+    if (store.isConfigured) {
+      return HomeScreen(key: const ValueKey('home'), store: store);
+    }
+    if (store.loadStatus == LoadStatus.unreadable && !_startFresh) {
+      return RecoveryScreen(
+        key: const ValueKey('recovery'),
+        store: store,
+        onStartFresh: () => setState(() => _startFresh = true),
+      );
+    }
+    return OnboardingFlow(key: const ValueKey('onboarding'), store: store);
   }
 }
