@@ -1,43 +1,53 @@
 # Resolve
 
-[![Download APK](https://img.shields.io/badge/⬇_Download-APK_v1.0.0-34d399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/atikulmunna/resolve/releases/download/v1.0.0/resolve-v1.0.0.apk)
+[![Download APK](https://img.shields.io/badge/⬇_Download-APK_v1.0.5-34d399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/atikulmunna/resolve/releases/download/v1.0.5/resolve-v1.0.5.apk)
 [![Also on Uptodown](https://img.shields.io/badge/Also_on-Uptodown-3DB5FF?style=for-the-badge&logo=uptodown&logoColor=white)](https://resolve.en.uptodown.com/android)
 
-**Resolve** turns quitting a bad habit into a live streak timer. From the moment you commit, an infinite clock counts up (days, hours, minutes, seconds) inside a frosted-glass dial on true AMOLED black. If you slip, you log a mood and a note, the timer resets, and the history stays. No feeds, no accounts, no noise, just the one number that matters.
+**Resolve** is a streak timer for quitting one bad habit. From the moment you commit, a live clock counts up, and every clean day adds a ring to your own tree on true AMOLED black. If you relapse, the clock starts again and the tree keeps a scar, but every ring you earned stays. No feeds, no accounts, no noise.
+
+> [!NOTE]
+> This page describes version 1.0.5. Uptodown still has 1.0.0, with the earlier glass-dial design, until version 2.0 is out.
 
 ## Screenshots
 
 <div align="center">
 <table>
   <tr>
-    <td><img src="assets/ss1.jpg" width="160" alt="Resolve screenshot 1" /></td>
-    <td><img src="assets/ss2.jpg" width="160" alt="Resolve screenshot 2" /></td>
-    <td><img src="assets/ss3.jpg" width="160" alt="Resolve screenshot 3" /></td>
-    <td><img src="assets/ss4.jpg" width="160" alt="Resolve screenshot 4" /></td>
-    <td><img src="assets/ss5.jpg" width="160" alt="Resolve screenshot 5" /></td>
+    <td><img src="assets/ss1.jpg" width="160" alt="Home: a tree of green rings above a count of 41 days" /></td>
+    <td><img src="assets/ss2.jpg" width="160" alt="Touching a ring shows its day and date" /></td>
+    <td><img src="assets/ss3.jpg" width="160" alt="Craving mode: breathing rings and a countdown" /></td>
+    <td><img src="assets/ss4.jpg" width="160" alt="After a craving: how strong it was and what set it off" /></td>
   </tr>
 </table>
 </div>
 
+## Reading the tree
+
+- **A ring** is a clean day. The current streak is bright, earlier tries are quieter.
+- **A red scar** is a relapse. Later rings grow around it.
+- **A light** is a craving you beat. The stronger it was, the bigger the light.
+- **The line around the edge** is the current minute.
+
+Scars and lights sit at the time of day they happened, with midnight at the top and the day running clockwise, so your difficult hours become visible. Drag across the rings to see any day. When space runs out, the oldest days merge into weekly, four-week and then yearly rings.
+
 ## Features
 
-- **Live streak timer:** a frosted-glass hero dial with a 60-second circular progress ring, counting every second since you committed.
-- **Panic mode:** one tap opens a full-screen 4-7-8 breathing guide with an animated lung and your own reason for quitting, for the moment a craving hits.
-- **Honest relapse logging:** slipped? Log how you felt and why. The timer resets, but nothing is erased.
-- **Relapse insights:** the Journey page surfaces what triggers you and when you are most vulnerable, drawn purely from your own history.
-- **Milestones:** 30, 60, and 90-day marks unlock a celebration; un-earned milestones stay locked.
-- **Home-screen widget:** a native, glanceable streak that adapts to widget size and light or dark mode.
-- **Milestone notifications:** local alerts fire as you cross each threshold, even with the app closed.
-- **Backup and restore:** export your streak and full history to a file, import it on any device.
+- **Live streak timer:** days, hours, minutes and seconds since you committed. Already clean for a while? Set the day you stopped.
+- **Craving mode:** one tap starts 4-7-8 breathing, with your own reason for quitting on screen. When the craving has passed, you can note how strong it was and what set it off.
+- **Honest relapse logging:** log how you feel and what happened, right away or for an earlier date.
+- **Days clean:** "75 of 79 days clean" instead of a success rate. A relapse costs you that one day, not the ones before it.
+- **Journey:** your best streak, cravings beaten, most common trigger and most vulnerable time of day, drawn only from your own history.
+- **Milestones:** celebrations at 30, 60 and 90 days, with optional notifications even when the app is closed.
+- **Home-screen widget:** your streak at a glance, with a button straight into craving mode. It adapts to its size and to light or dark mode.
+- **Backup and restore:** save everything to a file and restore it on any Android phone with Resolve.
 
 ## How it works
 
-A few engineering decisions define the app:
-
-- **The streak is derived state, never a stored counter.** The displayed time is always `now() - startedAt`, so it stays correct across force-quits, reboots, and days offline. Timestamps are stored in UTC.
-- **One master clock.** A single `AnimationController` drives every live element on the home screen (the ring, the breathing pulse, the timer) and pauses when the app is backgrounded.
-- **The widget computes its own day count.** A widget cannot run a Flutter timer, so the native Kotlin `AppWidgetProvider` reads `startedAt` and recomputes the day count itself, drawing the progress ring as a bitmap. The same `now() - startedAt` rule, in native code.
-- **Fully offline.** No backend, no analytics, no sign-up. All data lives on-device in `shared_preferences`.
+- **The streak is never a stored counter.** It is always `now() - startedAt`, in UTC, so it stays correct after a force-quit, a reboot or days without opening the app.
+- **The tree is drawn once.** Finished rings are rendered into an image and reused. Each frame paints only what moves, all driven by one clock that stops in the background.
+- **Your history is hard to lose.** The habit, relapses and cravings are saved together in one write, and the previous version is kept as a fallback. A damaged entry is skipped instead of taking the streak with it.
+- **The widget counts on its own.** It is native Kotlin and works out the day count from the same start time, so it doesn't need the app to be running.
+- **Fully offline.** No backend, no analytics, no sign-up, and the release build has no internet permission. If you use Android's own backup, it may include the app's data.
 
 ## Tech stack
 
@@ -45,32 +55,38 @@ A few engineering decisions define the app:
 |---|---|
 | App | **Flutter (Dart)** |
 | Native widget | **Kotlin**: `AppWidgetProvider`, `RemoteViews`, `Canvas` |
-| Custom rendering | `CustomPainter`: dial, ring, EKG streak pulse, anatomical lung |
-| Persistence | `shared_preferences` (offline-first) |
+| Custom rendering | `CustomPainter`: growth rings, breathing rings |
+| Persistence | `shared_preferences` |
 | Notifications | `flutter_local_notifications` + `timezone` |
-| Build | Gradle (Kotlin DSL), signed release, product flavors |
+| Build | Gradle (Kotlin DSL) |
 
-Design language: iOS "liquid glass" on AMOLED black `#000` with an emerald accent. **Oswald** for labels and **Space Grotesk** for numerals, both bundled for offline use.
+All fonts are bundled, so nothing is fetched at runtime.
 
 ## Build and run
 
 ```bash
 flutter pub get
-flutter run                       # debug on a connected device
-flutter build apk --release       # signed release (requires android/key.properties)
+flutter run                                    # debug, on a connected device
+flutter run --dart-define=SEED_DEMO=true       # the same, filled with sample data
+flutter test
+flutter build apk --release
 ```
 
-**Requirements:** Flutter SDK, Android 7.0+ (minSdk 24, targetSdk 36). Portrait only.
+Debug builds install as a separate app, "Resolve Demo", so they never touch the data in the real one. Release builds are signed with the key in `android/key.properties`, or with the debug key if that file is missing.
+
+**Requirements:** Flutter 3.50 or later. The app runs on Android 7.0 and later, portrait only.
 
 ## Project structure
 
 ```
 lib/
-├── core/         streak math, master clock, notifications, widget bridge
-├── data/         persistence, habit store, backup
-├── models/       habit, relapse, mood
-├── features/     home, craving, journey, relapse, celebration, onboarding
+├── core/         streak and clean-day math, formatting, notifications, widget bridge
+├── data/         storage, habit store, backup
+├── models/       habit, relapse, craving, mood
+├── features/     home, craving, relapse, journey, create, onboarding, celebration, recovery
 ├── theme/        palette, typography
-└── widgets/      shared glass components
-android/app/src/main/kotlin/  native home-screen widget (Kotlin)
+└── widgets/      shared components
+android/app/src/main/kotlin/    home-screen widget
+test/                           unit and widget tests
+tool/app_icon.py                draws the app icon
 ```
