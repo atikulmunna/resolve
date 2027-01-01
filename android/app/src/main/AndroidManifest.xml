@@ -3,6 +3,8 @@
          re-scheduling across reboots for streaks that span days. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- To breathe by with closed eyes. -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- App lock: Android asks for the fingerprint, face or PIN, and only says
          whether it was right. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>

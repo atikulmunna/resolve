@@ -8,9 +8,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.View
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
@@ -58,6 +62,10 @@ class ResolveActivity : FlutterActivity() {
                         flag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, on)
                         result.success(null)
                     }
+                    "tap" -> {
+                        tap(twice = on)
+                        result.success(null)
+                    }
                     "hasScreenLock" -> result.success(keyguard.isDeviceSecure)
                     "unlock" -> unlock(result)
                     "hideInRecents" -> {
@@ -76,6 +84,30 @@ class ResolveActivity : FlutterActivity() {
 
     private fun flag(flag: Int, on: Boolean) =
         if (on) window.addFlags(flag) else window.clearFlags(flag)
+
+    /// Something to breathe by with closed eyes. It doesn't answer a touch, so it
+    /// counts as media: Android's switch for touch vibration leaves it alone, the
+    /// one for all vibration doesn't.
+    private fun tap(twice: Boolean) {
+        @Suppress("DEPRECATION") // its successor needs Android 12
+        val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(
+                VibrationEffect.createPredefined(
+                    if (twice) VibrationEffect.EFFECT_DOUBLE_CLICK
+                    else VibrationEffect.EFFECT_CLICK
+                ),
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(
+                if (twice) longArrayOf(0, 30, 130, 30) else longArrayOf(0, 30),
+                -1,
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            )
+        }
+    }
 
     /// Older versions can only hide the preview together with screenshots.
     private fun hideInRecents(on: Boolean) {

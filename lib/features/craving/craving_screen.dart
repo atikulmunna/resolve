@@ -80,8 +80,6 @@ class _CravingScreenState extends State<CravingScreen>
   );
   final DateTime _openedAt = DateTime.now();
 
-  Timer? _secondTap;
-
   /// A phone forgotten on this screen should still be able to sleep.
   final Timer _sleepAgain = Timer(
     const Duration(minutes: 20),
@@ -115,7 +113,6 @@ class _CravingScreenState extends State<CravingScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sleepAgain.cancel();
-    _secondTap?.cancel();
     Phone.keepAwake(false);
     _clock.dispose();
     super.dispose();
@@ -127,7 +124,7 @@ class _CravingScreenState extends State<CravingScreen>
     if (state == AppLifecycleState.resumed) {
       if (!_clock.isAnimating) _clock.repeat();
     } else {
-      _stop();
+      _clock.stop();
     }
   }
 
@@ -144,22 +141,12 @@ class _CravingScreenState extends State<CravingScreen>
     final phase = _breath().phase;
     if (phase == _phase) return;
     _phase = phase;
-    HapticFeedback.lightImpact();
-    if (phase != BreathPhase.hold) return;
-    _secondTap = Timer(
-      const Duration(milliseconds: 160),
-      HapticFeedback.lightImpact,
-    );
-  }
-
-  void _stop() {
-    _clock.stop();
-    _secondTap?.cancel();
+    Phone.tap(twice: phase == BreathPhase.hold);
   }
 
   void _passed() {
     HapticFeedback.mediumImpact();
-    _stop();
+    _clock.stop();
     Phone.keepAwake(false);
     setState(() {
       _reading = false;
@@ -169,7 +156,7 @@ class _CravingScreenState extends State<CravingScreen>
 
   void _openLetter() {
     HapticFeedback.mediumImpact();
-    _stop();
+    _clock.stop();
     setState(() => _reading = true);
   }
 

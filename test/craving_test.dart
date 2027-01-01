@@ -56,14 +56,15 @@ Future<void> _tap(WidgetTester tester, Finder what) async {
   await _advance(tester);
 }
 
-/// Every time the app asked Android to keep the screen on, or stopped asking.
-List<Object?> _watchScreen() {
+/// What the app told Android [about] something. By default, every time it asked
+/// to keep the screen on, or stopped asking.
+List<Object?> _watchPhone([String about = 'keepAwake']) {
   const channel = MethodChannel('resolve/phone');
   final calls = <Object?>[];
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(channel, (call) async {
-    calls.add(call.arguments);
+    if (call.method == about) calls.add(call.arguments);
     return null;
   });
   addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -238,6 +239,20 @@ void main() {
     });
   });
 
+  // Android drops the usual feedback when vibration for touches is off.
+  testWidgets('breathing can be felt whatever touches do', (tester) async {
+    final taps = _watchPhone('tap');
+    await _open(tester);
+    expect(taps, isEmpty);
+    // The breath follows the real clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 4100)),
+    );
+    await tester.pump();
+    expect(find.text('Hold'), findsOneWidget);
+    expect(taps, [true], reason: 'two taps mean hold');
+  });
+
   testWidgets('a choice can be felt', (tester) async {
     final felt = <Object?>[];
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -258,7 +273,7 @@ void main() {
   testWidgets('breathing starts at once, and beating it is saved at once', (
     tester,
   ) async {
-    final screen = _watchScreen();
+    final screen = _watchPhone();
     final store = await _open(tester);
     expect(find.text('Breathe in'), findsOneWidget);
     expect(
@@ -327,7 +342,7 @@ void main() {
   });
 
   testWidgets('closing it saves nothing', (tester) async {
-    final screen = _watchScreen();
+    final screen = _watchPhone();
     final store = await _open(tester);
     await _tap(tester, find.byIcon(Icons.close));
     expect(find.byType(CravingScreen), findsNothing);

@@ -20,6 +20,10 @@ abstract final class Phone {
   /// Keeps the screen on while there is something to follow without touching it.
   static void keepAwake(bool on) => _tell('keepAwake', on);
 
+  /// A tap in the hand, or two quick ones. Unlike [HapticFeedback], it can also be
+  /// felt by people who switched off vibration for touches.
+  static void tap({bool twice = false}) => _tell('tap', twice);
+
   /// Whether the phone itself is protected by a PIN, a pattern or a password.
   static Future<bool> hasScreenLock() => _ask('hasScreenLock');
 
