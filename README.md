@@ -6,7 +6,7 @@
 **Resolve** is a streak timer for quitting one bad habit. From the moment you commit, a live clock counts up, and every clean day adds a ring to your own tree on true AMOLED black. If you relapse, the clock starts again and the tree keeps a scar, but every ring you earned stays. No feeds, no accounts, no noise.
 
 > [!NOTE]
-> This page describes version 1.0.5. Uptodown still has 1.0.0, with the earlier glass-dial design, until version 2.0 is out.
+> This page describes version 1.0.5. The last two pictures show 2.0, which is almost ready. Uptodown still has 1.0.0, with the earlier glass-dial design, until version 2.0 is out.
 
 ## Screenshots
 
@@ -14,9 +14,9 @@
 <table>
   <tr>
     <td><img src="assets/home.jpg" width="160" alt="Home: a tree of green rings above a count of 41 days" /></td>
-    <td><img src="assets/ring.jpg" width="160" alt="Touching a ring shows its day and date" /></td>
     <td><img src="assets/craving.jpg" width="160" alt="Craving mode: breathing rings and a countdown" /></td>
-    <td><img src="assets/beaten.jpg" width="160" alt="After a craving: how strong it was and what set it off" /></td>
+    <td><img src="assets/letter-opened.jpg" width="160" alt="A letter to yourself, opened during a craving" /></td>
+    <td><img src="assets/journey-milestones.jpg" width="160" alt="Journey: 87 of 90 days clean, and the milestones" /></td>
   </tr>
 </table>
 </div>
