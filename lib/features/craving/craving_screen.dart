@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_lock.dart';
 import '../../core/format.dart';
-import '../../core/keep_awake.dart';
+import '../../core/phone.dart';
 import '../../core/streak.dart';
 import '../../core/transitions.dart';
 import '../../data/habit_store.dart';
@@ -56,6 +57,9 @@ Future<void> showCraving(BuildContext context, HabitStore store) async {
 ///
 /// "It passed" saves the craving straight away. The details are optional and
 /// each is saved as it is tapped, so closing the app loses nothing.
+///
+/// It also opens while the app is locked. Then it leaves out everything that is
+/// the user's own: the reason, the letter and the numbers.
 class CravingScreen extends StatefulWidget {
   const CravingScreen({super.key, required this.store});
 
@@ -77,13 +81,16 @@ class _CravingScreenState extends State<CravingScreen>
   /// A phone forgotten on this screen should still be able to sleep.
   final Timer _sleepAgain = Timer(
     const Duration(minutes: 20),
-    () => KeepAwake.set(false),
+    () => Phone.keepAwake(false),
   );
 
   BreathPhase _phase = BreathPhase.inhale;
 
   /// The letter is open. Breathing waits behind it.
   bool _reading = false;
+
+  /// Settled when it opens, because unlocking happens behind it.
+  final bool _private = AppLock.instance.isLocked;
 
   /// The saved craving, once it has passed.
   String? _id;
@@ -94,7 +101,7 @@ class _CravingScreenState extends State<CravingScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    KeepAwake.set(true);
+    Phone.keepAwake(true);
     _clock
       ..addListener(_onTick)
       ..repeat();
@@ -104,7 +111,7 @@ class _CravingScreenState extends State<CravingScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sleepAgain.cancel();
-    KeepAwake.set(false);
+    Phone.keepAwake(false);
     _clock.dispose();
     super.dispose();
   }
@@ -137,7 +144,7 @@ class _CravingScreenState extends State<CravingScreen>
   void _passed() {
     HapticFeedback.mediumImpact();
     _clock.stop();
-    KeepAwake.set(false);
+    Phone.keepAwake(false);
     setState(() {
       _reading = false;
       _id = widget.store.beatCraving(since: _openedAt);
@@ -166,7 +173,7 @@ class _CravingScreenState extends State<CravingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final letter = widget.store.letter;
+    final letter = _private ? null : widget.store.letter;
     return PopScope(
       canPop: !_reading,
       onPopInvokedWithResult: (didPop, _) {
@@ -203,7 +210,7 @@ class _CravingScreenState extends State<CravingScreen>
   }
 
   Widget _breathing(Letter? letter) {
-    final why = widget.store.habit.why?.trim() ?? '';
+    final why = _private ? '' : widget.store.habit.why?.trim() ?? '';
     return MarkPage(
       key: const ValueKey('breathing'),
       leading: BackArrow(
@@ -246,11 +253,13 @@ class _CravingScreenState extends State<CravingScreen>
             const SizedBox(height: 10),
           ],
           PrimaryButton(label: 'It passed', onTap: _passed),
-          const SizedBox(height: 4),
-          SecondaryButton(
-            label: 'I relapsed',
-            onTap: () => Navigator.of(context).pop(true),
-          ),
+          if (!_private) ...[
+            const SizedBox(height: 4),
+            SecondaryButton(
+              label: 'I relapsed',
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+          ],
         ],
       ),
     );
@@ -340,7 +349,9 @@ class _CravingScreenState extends State<CravingScreen>
               ),
               const SizedBox(height: 14),
               Text(
-                beaten.length == 1
+                _private
+                    ? 'It took $lasted.'
+                    : beaten.length == 1
                     ? 'It took $lasted. Your first beaten craving is now a '
                           'light on your tree.'
                     : 'It took $lasted. That makes ${beaten.length} beaten, '
@@ -397,7 +408,7 @@ class _CravingScreenState extends State<CravingScreen>
                 onTap: () => Navigator.of(context).pop(),
               ),
               // Nobody knows better what will help next time.
-              if (widget.store.letter == null) ...[
+              if (!_private && widget.store.letter == null) ...[
                 const SizedBox(height: 4),
                 SecondaryButton(
                   label: 'Write a letter for next time',

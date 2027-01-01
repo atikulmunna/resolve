@@ -57,7 +57,7 @@ Future<void> _tap(WidgetTester tester, Finder what) async {
 
 /// Every time the app asked Android to keep the screen on, or stopped asking.
 List<Object?> _watchScreen() {
-  const channel = MethodChannel('resolve/screen');
+  const channel = MethodChannel('resolve/phone');
   final calls = <Object?>[];
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

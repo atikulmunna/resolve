@@ -1,35 +1,48 @@
 package com.app.resolve
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.SweepGradient
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.roundToInt
 
-/// Home-screen widget for Resolve. Computes the day count and milestone ring in
-/// Kotlin from the pushed `startedAt`, so it stays correct while the app is
-/// closed (the app's "streak = now() - startedAt" rule). It picks one of three
-/// layouts based on the size the user drags to, follows the system light/dark
-/// theme (via resource qualifiers + a themed ring), and its PANIC pill deep-links
-/// straight into the breathing tool.
+/// The home-screen widget: the user's tree, the days, and a clock that runs by
+/// itself. The days always come from the saved start, so they are right while
+/// the app is closed. The pictures of the tree are drawn by the app, one for
+/// each of the coming days (see lib/core/widget_bridge.dart).
+///
+/// Anyone may see it, so it never shows the name of the habit.
 class ResolveWidgetProvider : HomeWidgetProvider() {
 
-    // The same as in lib/core/milestones.dart. After these, one every year.
-    private val milestones = longArrayOf(1, 3, 7, 14, 30, 60, 90, 180, 365)
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action != Intent.ACTION_TIME_CHANGED) return
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, javaClass))
+        onUpdate(context, manager, ids)
+    }
 
     override fun onUpdate(
         context: Context,
@@ -42,8 +55,7 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    // Re-render a single widget when the user resizes it, so the layout tracks
-    // the new dimensions.
+    // Another size may need another layout.
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -55,155 +67,156 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
 
     private fun render(
         context: Context,
-        appWidgetManager: AppWidgetManager,
-        widgetId: Int,
-        widgetData: SharedPreferences
+        manager: AppWidgetManager,
+        id: Int,
+        data: SharedPreferences
     ) {
-        val startedAtMs = widgetData.getString("startedAtMs", null)?.toLongOrNull()
-        val name = widgetData.getString("habitName", null)?.ifBlank { null } ?: "Resolve"
-
-        val days: Long = if (startedAtMs != null && startedAtMs > 0L) {
-            val elapsed = System.currentTimeMillis() - startedAtMs
-            if (elapsed < 0L) 0L else elapsed / 86_400_000L
+        val (width, height) = sizeOf(context, manager.getAppWidgetOptions(id))
+        val layout = when {
+            width < 220 -> R.layout.widget_small
+            height < 230 -> R.layout.widget_wide
+            else -> R.layout.widget_large
+        }
+        val views = RemoteViews(context.packageName, layout)
+        val startedAt = data.getString("startedAtMs", null)?.toLongOrNull() ?: 0L
+        if (startedAt > 0L) {
+            showStreak(context, views, startedAt, data, layout, width, height)
         } else {
-            0L
+            views.setImageViewBitmap(R.id.widget_tree, null)
+            views.setViewVisibility(R.id.widget_number, View.GONE)
+            views.setViewVisibility(R.id.widget_time, View.GONE)
+            views.setTextViewText(
+                R.id.widget_unit, context.getString(R.string.widget_empty)
+            )
         }
 
-        // Ring fills toward the next milestone.
-        val next = milestones.firstOrNull { days < it } ?: ((days / 365 + 1) * 365)
-        val progress = days.toFloat() / next.toFloat()
+        fun link(where: String) = HomeWidgetLaunchIntent.getActivity(
+            context, ResolveActivity::class.java, Uri.parse("resolve://$where")
+        )
+        views.setOnClickPendingIntent(android.R.id.background, link("open"))
+        if (layout != R.layout.widget_small) {
+            views.setOnClickPendingIntent(R.id.widget_breathe, link("panic"))
+        }
+        manager.updateAppWidget(id, views)
+    }
 
-        val night = (context.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private fun showStreak(
+        context: Context,
+        views: RemoteViews,
+        startedAt: Long,
+        data: SharedPreferences,
+        layout: Int,
+        width: Float,
+        height: Float
+    ) {
+        val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+        val days = elapsed / DAY
 
-        val options = appWidgetManager.getAppWidgetOptions(widgetId)
-        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat()
-        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0).toFloat()
+        // Android may reuse the views from before there was a streak.
+        views.setViewVisibility(R.id.widget_number, View.VISIBLE)
+        views.setViewVisibility(R.id.widget_time, View.VISIBLE)
+        views.setImageViewBitmap(
+            R.id.widget_tree, tree(context, data.getString("pictures", null), days)
+        )
+
+        // The number grows with the widget. In dp: how high it is, the width it
+        // shares, and how wide the text beside it is for each dp of its size.
+        val (tall, column, beside) = when (layout) {
+            R.layout.widget_small ->
+                Triple((height * .2f).coerceIn(24f, 36f), width - 28f, DAYS)
+            R.layout.widget_wide ->
+                Triple((height * .24f).coerceIn(32f, 50f), (width - 38f) * .53f, CLOCK)
+            else -> Triple((height * .15f).coerceIn(44f, 64f), width - 32f, CLOCK)
+        }
         val density = context.resources.displayMetrics.density
-
-        val layoutId = pickLayout(minW, minH)
-        val views = RemoteViews(context.packageName, layoutId)
-
-        // Day number, present in every layout.
-        views.setTextViewText(R.id.widget_days, days.toString())
-
-        // Four digits are wider than the ring, so long streaks get smaller type.
-        val fit = minOf(1f, 3f / days.toString().length)
-
-        // Text + ring scale with the widget's actual size so it fills the space.
-        when (layoutId) {
-            R.layout.widget_small -> {
-                views.setTextViewText(
-                    R.id.widget_days_label,
-                    if (days == 1L) "DAY FREE" else "DAYS FREE"
-                )
-                val s = minOf(minW, minH).coerceAtLeast(80f)
-                setSp(views, R.id.widget_days, (s * 0.44f).coerceIn(30f, 104f) * fit)
-                setSp(views, R.id.widget_days_label, (s * 0.10f).coerceIn(9f, 18f))
-                setSp(views, R.id.widget_streak_label, (s * 0.085f).coerceIn(8f, 14f))
-            }
-            R.layout.widget_wide -> {
-                views.setTextViewText(R.id.widget_days_label, "DAYS")
-                views.setTextViewText(R.id.widget_name, name)
-                views.setOnClickPendingIntent(R.id.widget_panic, panicIntent(context))
-
-                val ringDp = (minH - 30f).coerceIn(56f, 156f)
-                val ringPx = (ringDp * density).roundToInt().coerceAtMost(440)
-                views.setImageViewBitmap(R.id.widget_ring, ringBitmap(ringPx, progress, night))
-                setBoxSize(views, R.id.widget_ring_box, ringDp)
-                setSp(views, R.id.widget_days, ringDp * 0.34f * fit)
-                setSp(views, R.id.widget_days_label, (ringDp * 0.11f).coerceAtLeast(7f))
-                setSp(views, R.id.widget_name, (minH * 0.14f).coerceIn(15f, 28f))
-                setSp(views, R.id.widget_streak_label, (minH * 0.075f).coerceIn(8f, 12f))
-                setSp(views, R.id.widget_panic_text, (minH * 0.08f).coerceIn(10f, 15f))
-            }
-            R.layout.widget_large -> {
-                views.setTextViewText(R.id.widget_days_label, "DAYS")
-                views.setTextViewText(R.id.widget_name, name.uppercase())
-                views.setOnClickPendingIntent(R.id.widget_panic, panicIntent(context))
-
-                val ringBoxDp = (minH - 96f).coerceIn(90f, 280f)
-                val ringPx = (ringBoxDp * density).roundToInt().coerceAtMost(512)
-                views.setImageViewBitmap(R.id.widget_ring, ringBitmap(ringPx, progress, night))
-                setSp(views, R.id.widget_days, ringBoxDp * 0.30f * fit)
-                setSp(views, R.id.widget_days_label, (ringBoxDp * 0.085f).coerceIn(9f, 18f))
-                setSp(views, R.id.widget_name, (minW * 0.05f).coerceIn(12f, 22f))
-                setSp(views, R.id.widget_panic_text, (minW * 0.045f).coerceIn(12f, 17f))
-            }
+        val room = column - GAP - beside * 15f
+        val number = number(context, days.toString(), tall * density, room * density)
+        views.setImageViewBitmap(R.id.widget_number, number)
+        val unit = if (days == 1L) "day" else "days"
+        views.setContentDescription(R.id.widget_number, "$days $unit")
+        views.setTextViewText(R.id.widget_unit, unit)
+        // Larger with the phone's own text size, as far as there is space.
+        val wanted = (tall * .38f).coerceIn(13f, 20f) *
+            context.resources.configuration.fontScale
+        val small = min(wanted, (column - GAP - number.width / density) / beside)
+        for (line in intArrayOf(R.id.widget_unit, R.id.widget_time)) {
+            views.setTextViewTextSize(line, TypedValue.COMPLEX_UNIT_DIP, small)
         }
 
-        // Tapping anywhere else opens the app.
-        views.setOnClickPendingIntent(
-            R.id.widget_root,
-            HomeWidgetLaunchIntent.getActivity(
-                context, MainActivity::class.java, Uri.parse("resolve://open")
-            )
+        // Android counts the seconds from here on. If the next drawing comes late,
+        // it runs on past 24 hours, which is still the truth.
+        val base = SystemClock.elapsedRealtime() - elapsed % DAY
+        views.setChronometer(R.id.widget_time, base, null, true)
+    }
+
+    /// In dp, for the way the phone is held.
+    private fun sizeOf(context: Context, options: Bundle): Pair<Float, Float> {
+        val upright = context.resources.configuration.orientation !=
+            Configuration.ORIENTATION_LANDSCAPE
+        fun of(key: String) = options.getInt(key, 0).toFloat()
+        // Not every launcher says so at once: then it's the size it starts with.
+        if (of(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) <= 0f) return 275f to 190f
+        return if (upright) {
+            of(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) to
+                of(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        } else {
+            of(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) to
+                of(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        }
+    }
+
+    /// The tree on this day, or the nearest there is: the app may not have been
+    /// opened for longer than it drew ahead, or the clock was set back.
+    private fun tree(context: Context, folder: String?, days: Long): Bitmap? {
+        if (folder == null) return null
+        return File(context.filesDir, "widget/$folder").listFiles()
+            ?.mapNotNull { file -> file.nameWithoutExtension.toLongOrNull()?.to(file) }
+            ?.minByOrNull { (day, _) -> abs(day - days) }
+            ?.let { (_, file) -> BitmapFactory.decodeFile(file.path) }
+    }
+
+    /// The number in the app's own font, [tall] pixels high and at most [room]
+    /// wide.
+    private fun number(context: Context, text: String, tall: Float, room: Float): Bitmap {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = font(context)
+            color = context.getColor(R.color.widget_ink)
+            letterSpacing = -.03f
+            textSize = tall / .7f // digits are seven tenths as high as the font size
+        }
+        val box = Rect()
+        paint.getTextBounds(text, 0, text.length, box)
+        if (box.width() > room) {
+            paint.textSize *= room / box.width()
+            paint.getTextBounds(text, 0, text.length, box)
+        }
+        val picture = Bitmap.createBitmap(
+            ceil(box.width() + 2f).roundToInt(),
+            ceil(box.height() + 2f).roundToInt(),
+            Bitmap.Config.ARGB_8888
         )
-
-        appWidgetManager.updateAppWidget(widgetId, views)
+        Canvas(picture).drawText(text, 1f - box.left, 1f - box.top, paint)
+        return picture
     }
 
-    private fun panicIntent(context: Context) =
-        HomeWidgetLaunchIntent.getActivity(
-            context, MainActivity::class.java, Uri.parse("resolve://panic")
-        )
-
-    // Choose a layout from the widget's current size (dp).
-    private fun pickLayout(minW: Float, minH: Float): Int = when {
-        minW >= 200 && minH >= 200 -> R.layout.widget_large
-        minW >= 200 -> R.layout.widget_wide
-        else -> R.layout.widget_small
-    }
-
-    private fun setSp(views: RemoteViews, id: Int, sp: Float) {
-        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
-    }
-
-    // Resize a view's layout box (API 31+); on older Androids the XML default
-    // size stands.
-    private fun setBoxSize(views: RemoteViews, id: Int, dp: Float) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setViewLayoutWidth(id, dp, TypedValue.COMPLEX_UNIT_DIP)
-            views.setViewLayoutHeight(id, dp, TypedValue.COMPLEX_UNIT_DIP)
+    private fun font(context: Context): Typeface {
+        val path = "flutter_assets/assets/fonts/SpaceGrotesk.ttf"
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Typeface.Builder(context.assets, path)
+                .setFontVariationSettings("'wght' 500").build()
+        } else {
+            Typeface.createFromAsset(context.assets, path)
         }
     }
 
-    // The 60-second-style ring, drawn to a bitmap: a faint full track plus a
-    // glowing emerald progress arc from the top, clockwise. Themed track.
-    private fun ringBitmap(sizePx: Int, progress: Float, night: Boolean): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val cx = sizePx / 2f
-        val cy = sizePx / 2f
-        val stroke = sizePx * 0.10f
-        val pad = stroke / 2f + sizePx * 0.06f
-        val rect = RectF(pad, pad, sizePx - pad, sizePx - pad)
+    private companion object {
+        const val DAY = 86_400_000L
 
-        val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            strokeCap = Paint.Cap.ROUND
-            color = if (night) 0x1AFFFFFF else 0x14000000
-        }
-        canvas.drawArc(rect, 0f, 360f, false, track)
+        /// Between the number and the text beside it.
+        const val GAP = 9f
 
-        if (progress > 0.001f) {
-            val sweep = progress.coerceIn(0f, 1f) * 360f
-            val grad = SweepGradient(
-                cx, cy,
-                intArrayOf(0xFF6EE7B7.toInt(), 0xFF10B981.toInt(), 0xFF059669.toInt()),
-                floatArrayOf(0f, 0.5f, 0.86f)
-            )
-            grad.setLocalMatrix(Matrix().apply { setRotate(-90f, cx, cy) })
-            val prog = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = stroke
-                strokeCap = Paint.Cap.ROUND
-                shader = grad
-                setShadowLayer(sizePx * 0.05f, 0f, 0f, 0x8010B981.toInt())
-            }
-            canvas.drawArc(rect, -90f, sweep, false, prog)
-        }
-        return bmp
+        /// The widths of "days" and of "23:59:59", for a text size of 1.
+        const val DAYS = 2.5f
+        const val CLOCK = 4.1f
     }
 }

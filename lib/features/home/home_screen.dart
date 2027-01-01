@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_lock.dart';
 import '../../core/clean_days.dart';
 import '../../core/danger_hours.dart';
 import '../../core/milestones.dart';
 import '../../core/notifications.dart';
+import '../../core/phone.dart';
 import '../../core/streak.dart';
 import '../../core/transitions.dart';
-import '../../core/widget_bridge.dart';
 import '../../data/backup.dart';
 import '../../data/habit_store.dart';
 import '../../data/streak_storage.dart';
@@ -141,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen>
     } else {
       _clock.stop();
       // Keep the home-screen widget current for the next time it is seen.
-      WidgetBridge.save(widget.store.habit);
+      widget.store.syncWidget();
     }
   }
 
@@ -256,11 +257,14 @@ class _HomeScreenState extends State<HomeScreen>
     final alerts = NotificationService.instance;
     final milestonesOn = await alerts.isOn(Alert.milestones);
     final hoursOn = await alerts.isOn(Alert.dangerHours);
+    final discreet = await Phone.isDiscreet();
     if (!mounted) return;
     final action = await showSettingsMenu(
       context,
       milestonesOn: milestonesOn,
       dangerHoursOn: hoursOn,
+      lockOn: AppLock.instance.isOn,
+      discreetOn: discreet,
     );
     if (!mounted) return;
     switch (action) {
@@ -278,6 +282,10 @@ class _HomeScreenState extends State<HomeScreen>
         } else {
           _toast('No clear pattern yet. Keep logging cravings.');
         }
+      case SettingsAction.lock:
+        await _switchLock();
+      case SettingsAction.discreet:
+        await _switchDiscreet(!discreet);
       case SettingsAction.newHabit:
         _push(CreateScreen(store: widget.store));
       case SettingsAction.saveBackup:
@@ -287,6 +295,36 @@ class _HomeScreenState extends State<HomeScreen>
       case null:
         break;
     }
+  }
+
+  Future<void> _switchLock() async {
+    final lock = AppLock.instance;
+    if (lock.isOn) {
+      await lock.turnOff();
+      _toast('App lock is off.');
+    } else if (!await Phone.hasScreenLock()) {
+      _toast('Set a screen lock in Android settings first.');
+    } else if (await lock.turnOn()) {
+      _toast('App lock is on. You can always breathe without unlocking.');
+    }
+  }
+
+  Future<void> _switchDiscreet(bool on) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: on ? 'Use a discreet icon?' : 'Back to the Resolve icon?',
+      message: on
+          ? 'Your launcher will show this app as “Rings”, with a plain icon. '
+                'You may have to put it on your home screen again. '
+                "Notifications and Android's settings still say Resolve."
+          : 'Your launcher will show this app as “Resolve” again. You may have '
+                'to put it on your home screen again.',
+      confirmLabel: 'Change icon',
+      destructive: false,
+    );
+    if (!confirmed) return;
+    Phone.setDiscreet(on);
+    _toast('Your launcher now calls the app ${on ? 'Rings' : 'Resolve'}.');
   }
 
   void _push(Widget screen) =>
@@ -311,7 +349,10 @@ class _HomeScreenState extends State<HomeScreen>
       _toast("Couldn't read that file.");
       return;
     }
-    if (data == null || !mounted) return; // cancelled
+    if (data == null) return; // cancelled
+    // Picking a file can take long enough for the app to lock.
+    await AppLock.instance.whenOpen();
+    if (!mounted) return;
 
     final confirmed = await showConfirmDialog(
       context,

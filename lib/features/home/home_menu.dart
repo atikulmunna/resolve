@@ -8,6 +8,8 @@ enum HomeAction { journey, letter, edit, settings, relapse }
 enum SettingsAction {
   milestones,
   dangerHours,
+  lock,
+  discreet,
   newHabit,
   saveBackup,
   restoreBackup,
@@ -40,6 +42,8 @@ Future<SettingsAction?> showSettingsMenu(
   BuildContext context, {
   required bool milestonesOn,
   required bool dangerHoursOn,
+  required bool lockOn,
+  required bool discreetOn,
 }) {
   String state(bool on) => on ? 'On' : 'Off';
   return _showMenu(
@@ -48,6 +52,8 @@ Future<SettingsAction?> showSettingsMenu(
     items: [
       (SettingsAction.milestones, 'Milestone alerts', state(milestonesOn)),
       (SettingsAction.dangerHours, 'Danger hours', state(dangerHoursOn)),
+      (SettingsAction.lock, 'App lock', state(lockOn)),
+      (SettingsAction.discreet, 'Discreet icon', state(discreetOn)),
       (SettingsAction.saveBackup, 'Save a backup', null),
       (SettingsAction.restoreBackup, 'Restore a backup', null),
       (SettingsAction.newHabit, 'Start a new habit', null),

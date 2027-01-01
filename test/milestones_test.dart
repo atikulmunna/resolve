@@ -136,15 +136,6 @@ void main() {
       expect(Milestone.within(1100).length, 11);
     });
 
-    test('are the same on the Android widget', () {
-      final widget = File(
-        'android/app/src/main/kotlin/com/app/resolve/'
-        'ResolveWidgetProvider.kt',
-      ).readAsStringSync();
-      final days = [for (final m in Milestone.firstYear) m.days].join(', ');
-      expect(widget, contains('longArrayOf($days)'));
-    });
-
     test('are announced ahead, without giving anything away', () async {
       final fake = fakeNotifications(allowed: true);
       for (final (days, ahead) in [

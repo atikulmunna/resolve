@@ -123,12 +123,10 @@ class HabitStore extends ChangeNotifier {
     await NotificationService.instance.sync(habit, dangerHours);
   }
 
-  // Push the current habit to the home-screen widget. Gated + fire-and-forget,
-  // same as [syncAlerts].
-  void _pushWidget() {
-    final habit = _habit;
-    if (_storage == null || habit == null) return;
-    unawaited(WidgetBridge.save(habit));
+  /// Bring the home-screen widget up to date. Gated like [syncAlerts].
+  Future<void> syncWidget() async {
+    if (_storage == null || !isConfigured) return;
+    await WidgetBridge.save(snapshot);
   }
 
   /// When the first try began: the centre of the tree.
@@ -284,6 +282,7 @@ class HabitStore extends ChangeNotifier {
     _cravings = _newestFirst([craving, ..._cravings], (c) => c.at);
     _persist();
     unawaited(syncAlerts()); // the danger hours may have moved
+    unawaited(syncWidget()); // and there is a new light
     notifyListeners();
     return craving.id;
   }
@@ -331,7 +330,7 @@ class HabitStore extends ChangeNotifier {
   void _changed() {
     _persist();
     unawaited(syncAlerts());
-    _pushWidget();
+    unawaited(syncWidget());
     notifyListeners();
   }
 

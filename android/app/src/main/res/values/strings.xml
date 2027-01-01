@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Your live streak, with a panic-breathe button.</string>
+    <string name="widget_description">Your rings and the time since you began. It never shows the name of your habit.</string>
+    <!-- Anyone may see the home screen, so it doesn't say why. -->
+    <string name="widget_breathe">Breathe</string>
+    <string name="widget_empty">Open the app to begin</string>
+    <!-- Above Android's own question for the fingerprint or PIN. -->
+    <string name="unlock_title">Unlock to continue</string>
+    <!-- The app in the launcher with the discreet icon. -->
+    <string name="discreet_name">Rings</string>
 </resources>

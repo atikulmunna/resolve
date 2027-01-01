@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11: the same as in data_extraction_rules.xml. -->
+<full-backup-content>
+    <include
+        domain="sharedpref"
+        path="FlutterSharedPreferences.xml"
+        requireFlags="clientSideEncryption" />
+    <include
+        domain="sharedpref"
+        path="FlutterSharedPreferences.xml"
+        requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

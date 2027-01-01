@@ -6,8 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
 import 'app.dart';
+import 'core/app_lock.dart';
 import 'core/milestones.dart';
-import 'core/widget_bridge.dart';
 import 'data/habit_store.dart';
 import 'data/streak_storage.dart';
 import 'features/craving/craving_screen.dart';
@@ -25,6 +25,7 @@ Future<void> main() async {
   // immediately on launch (FR-7 / NFR-3).
   final storage = await StreakStorage.open();
   final store = await HabitStore.load(storage);
+  await AppLock.instance.load();
 
   // Demo/marketing build: seed a streak 10s shy of 30 days (so the milestone
   // page opens by itself) plus mock relapses for the tree + Journey. Enabled
@@ -34,9 +35,10 @@ Future<void> main() async {
   }
 
   if (store.isConfigured) {
-    // Neither of these may hold up the first frame.
+    // Neither of these may hold up the first frame, and the pictures for the
+    // widget wait until the tree has grown in.
     unawaited(store.syncAlerts());
-    unawaited(WidgetBridge.save(store.habit));
+    Timer(const Duration(seconds: 3), store.syncWidget);
   }
 
   // Portrait only (SRS §2.3).
@@ -59,10 +61,13 @@ Future<void> main() async {
     ),
   );
 
-  // The home-screen widget's PANIC pill deep-links here (resolve://panic).
-  // Open the breathing tool for both a cold launch and a running-app tap.
+  // The widget's "Breathe" opens craving mode (resolve://panic), whether the app
+  // was running or not. Also while it is locked.
   void handlePanic(Uri? uri) {
     if (uri?.host != 'panic' || !store.isConfigured) return;
+    // The tap can arrive before the news that the app is back in front. Lock
+    // first if it has to, so that the breathing opens in front of that.
+    AppLock.instance.cameBack();
     // Defer to after the frame so the navigator/Home is mounted.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = rootNavigatorKey.currentContext;
