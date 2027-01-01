@@ -13,7 +13,7 @@ class DangerHours {
   static const int _day = Duration.minutesPerDay;
 
   /// Habits change, so only recent moments count.
-  static const Duration _recent = Duration(days: 60);
+  static const Duration recent = Duration(days: 60);
 
   /// The widest stretch that still says something.
   static const int _widest = 3 * 60;
@@ -25,13 +25,13 @@ class DangerHours {
   /// The stretch that holds at least half of the recent [moments], or null when
   /// there isn't one.
   static DangerHours? find(Iterable<DateTime> moments, {DateTime? now}) {
-    final since = (now ?? DateTime.now()).subtract(_recent);
+    final since = (now ?? DateTime.now()).subtract(DangerHours.recent);
     final recent = [
       for (final m in moments)
         if (m.isAfter(since)) m.toLocal(),
     ];
 
-    ({int days, int count, int start, int length})? best;
+    ({int count, int start, int length})? best;
     for (final first in recent) {
       final start = _minuteOf(first);
       final days = <int>{};
@@ -55,7 +55,7 @@ class DangerHours {
       if (best == null ||
           count > best.count ||
           count == best.count && length < best.length) {
-        best = (days: days.length, count: count, start: start, length: length);
+        best = (count: count, start: start, length: length);
       }
     }
     if (best == null) return null;

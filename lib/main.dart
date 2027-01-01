@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
 import 'app.dart';
+import 'core/milestones.dart';
 import 'core/widget_bridge.dart';
 import 'data/habit_store.dart';
 import 'data/streak_storage.dart';
@@ -26,7 +27,7 @@ Future<void> main() async {
   final store = await HabitStore.load(storage);
 
   // Demo/marketing build: seed a streak 10s shy of 30 days (so the milestone
-  // celebration auto-fires) plus mock relapses for the pulse + Journey. Enabled
+  // page opens by itself) plus mock relapses for the tree + Journey. Enabled
   // only with `--dart-define=SEED_DEMO=true`; a no-op in normal builds.
   if (const bool.fromEnvironment('SEED_DEMO')) {
     _seedDemo(store);
@@ -143,6 +144,7 @@ void _seedDemo(HabitStore store) {
     startedAt: start,
     treeSeed: 29,
     bestStreakMs: [for (final r in relapses) r.reachedMs].reduce(math.max),
+    celebratedMilestones: Milestone.within(29),
   );
 
   final letter = Letter(

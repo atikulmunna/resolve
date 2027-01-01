@@ -7,11 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// glyph as a wide square, which reports overflows no phone would show.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final (family, asset) in [
-    ('Oswald', 'assets/fonts/Oswald.ttf'),
-    ('SpaceGrotesk', 'assets/fonts/SpaceGrotesk.ttf'),
-  ]) {
-    await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
-  }
+  final font = rootBundle.load('assets/fonts/SpaceGrotesk.ttf');
+  await (FontLoader('SpaceGrotesk')..addFont(font)).load();
   await testMain();
 }

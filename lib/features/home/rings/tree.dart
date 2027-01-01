@@ -214,9 +214,7 @@ class Tree {
     final a = attempts.lastIndexWhere((t) => !t.start.isAfter(craving.at));
     if (a < 0) return; // from before the start, after that was moved
     final day = craving.at.difference(attempts[a].start).inDays;
-    final ring = rings
-        .where((r) => r.attempt == a && day >= r.day - r.span && day < r.day)
-        .firstOrNull;
+    final ring = ringOf(a, day + 1);
     ring?.beaten++;
     final current = a == attempts.length - 1;
     // A day that isn't over has no ring yet, and one that ended in a relapse
@@ -251,6 +249,16 @@ class Tree {
     final monthly = (left - rest * perYearDay) / (perMonthDay - perYearDay);
     return (single: fewest, weekly: 0, monthly: math.max(0, monthly));
   }
+
+  /// The ring that holds [day] of a try, if it has closed.
+  DayRing? ringOf(int attempt, int day) => rings
+      .where(
+        (r) => r.attempt == attempt && day <= r.day && day > r.day - r.span,
+      )
+      .firstOrNull;
+
+  /// Where the wood of a try begins.
+  double startOf(int attempt) => attempt == 0 ? 0 : scars[attempt - 1].r;
 
   // The outline: a circle with a few slow waves, fixed by the seed.
   late final List<double> _phase = _phasesOf(seed);

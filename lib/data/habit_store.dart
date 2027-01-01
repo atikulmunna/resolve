@@ -214,16 +214,13 @@ class HabitStore extends ChangeNotifier {
     _changed();
   }
 
-  /// Record that a milestone's celebration has fired for the current streak so
-  /// it never fires twice (FR-4.2). Cleared on relapse.
-  void markCelebrated(int milestone) {
+  /// Remember that the milestone at [days] was celebrated in the current
+  /// streak, so it never fires twice (FR-4.2). The ones before it are done as
+  /// well. Cleared on relapse.
+  void markCelebrated(int days) {
     final current = _habit;
-    if (current == null || current.celebratedMilestones.contains(milestone)) {
-      return;
-    }
-    _habit = current.copyWith(
-      celebratedMilestones: {...current.celebratedMilestones, milestone},
-    );
+    if (current == null) return;
+    _habit = current.copyWith(celebratedMilestones: Milestone.within(days));
     _persist();
     notifyListeners();
   }
@@ -358,7 +355,7 @@ class HabitStore extends ChangeNotifier {
   );
 
   static Set<int> _behind(DateTime start, DateTime now) =>
-      milestonesWithin(now.difference(start).inDays);
+      Milestone.within(now.difference(start).inDays);
 
   static String? _orNull(String? text) {
     final trimmed = text?.trim() ?? '';
@@ -407,6 +404,7 @@ class HabitStore extends ChangeNotifier {
       startedAt: startedAt,
       treeSeed: 29,
       bestStreakMs: relapses.last.reachedMs,
+      celebratedMilestones: Milestone.within(12),
     );
     return Snapshot(habit, relapses: relapses);
   }

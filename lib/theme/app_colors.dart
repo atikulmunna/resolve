@@ -16,10 +16,6 @@ abstract final class AppColors {
   static const Color teal400 = Color(0xFF2DD4BF); // ring mid stop / pulse fade
   static const Color mintNode = Color(0xFFA7F3D0); // orbiting ring node
 
-  // Cool celebration accent - spent ONLY on milestone / celebration moments.
-  static const Color aqua400 = Color(0xFF22D3EE); // celebration accent
-  static const Color cyan500 = Color(0xFF06B6D4); // celebration deep
-
   // Text
   static const Color textHi = Color(0xFFEAFFF6); // primary numerals / headings
   static const Color textHiAlt = Color(0xFFF2FBF7);

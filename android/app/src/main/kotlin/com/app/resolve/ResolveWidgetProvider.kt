@@ -28,7 +28,8 @@ import kotlin.math.roundToInt
 /// straight into the breathing tool.
 class ResolveWidgetProvider : HomeWidgetProvider() {
 
-    private val milestones = longArrayOf(30, 60, 90)
+    // The same as in lib/core/milestones.dart. After these, one every year.
+    private val milestones = longArrayOf(1, 3, 7, 14, 30, 60, 90, 180, 365)
 
     override fun onUpdate(
         context: Context,
@@ -68,9 +69,9 @@ class ResolveWidgetProvider : HomeWidgetProvider() {
             0L
         }
 
-        // Ring fills toward the next milestone; full once all are cleared.
-        val next = milestones.firstOrNull { days < it }
-        val progress = if (next == null) 1f else (days.toFloat() / next.toFloat())
+        // Ring fills toward the next milestone.
+        val next = milestones.firstOrNull { days < it } ?: ((days / 365 + 1) * 365)
+        val progress = days.toFloat() / next.toFloat()
 
         val night = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

@@ -6,19 +6,11 @@ import 'streak.dart';
 abstract final class Fmt {
   static String _two(int n) => n.toString().padLeft(2, '0');
 
-  /// "Xd Yh" - compact streak length (stat chips, relapse history).
+  /// "Xd Yh" - compact streak length.
   static String dh(int ms) {
     final d = ms ~/ Duration.millisecondsPerDay;
     final h = (ms ~/ Duration.millisecondsPerHour) % 24;
     return '${d}d ${h}h';
-  }
-
-  /// "Xd HHh MMm" - the Journey hero streak (padded hours/minutes).
-  static String dhm(Duration elapsed) {
-    final d = elapsed.inDays;
-    final h = elapsed.inHours % 24;
-    final m = elapsed.inMinutes % 60;
-    return '${d}d ${_two(h)}h ${_two(m)}m';
   }
 
   /// A streak in words: "45 days", "5 h 12 min".
@@ -49,13 +41,15 @@ abstract final class Fmt {
     return '$hour:$minute ${t.hour < 12 ? 'AM' : 'PM'}';
   }
 
+  /// "18", or "6 PM" when the phone is set to a 12-hour clock.
+  static String hour(int hour, {bool? use24}) {
+    if (use24 ?? PlatformDispatcher.instance.alwaysUse24HourFormat) {
+      return '$hour';
+    }
+    return '${hour % 12 == 0 ? 12 : hour % 12} ${hour < 12 ? 'AM' : 'PM'}';
+  }
+
   /// "10 December, 23:40".
   static String moment(DateTime t, {DateTime? now}) =>
       '${date(t, now: now)}, ${time(t)}';
-
-  /// Relative age: "today" or "Nd ago".
-  static String ago(DateTime at, {DateTime? now}) {
-    final d = (now ?? DateTime.now()).difference(at).inDays;
-    return d <= 0 ? 'today' : '${d}d ago';
-  }
 }

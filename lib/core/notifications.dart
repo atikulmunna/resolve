@@ -3,7 +3,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-import '../features/celebration/milestone_copy.dart';
 import '../models/habit.dart';
 import 'danger_hours.dart';
 import 'milestones.dart';
@@ -131,17 +130,14 @@ class NotificationService {
   Future<void> _scheduleMilestones(Habit habit) async {
     final startedAt = habit.startedAt.toUtc();
     final now = DateTime.now().toUtc();
-    for (final m in kMilestones) {
-      if (habit.celebratedMilestones.contains(m)) continue;
-      final fireAt = startedAt.add(Duration(days: m));
+    for (final m in Milestone.track(now.difference(startedAt).inDays)) {
+      final fireAt = startedAt.add(Duration(days: m.days));
       if (!fireAt.isAfter(now)) continue; // already passed
-
-      final copy = kMilestoneCopy[m];
       await _schedule(
-        m, // the day threshold, so repeats replace each other
+        m.days, // so repeats replace each other
         fireAt,
-        title: copy?.title ?? '$m Days',
-        body: copy?.message ?? "You've reached $m days.",
+        title: m.name,
+        body: m.words,
         details: const AndroidNotificationDetails(
           'resolve.milestones',
           'Milestones',

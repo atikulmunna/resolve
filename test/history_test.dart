@@ -46,8 +46,10 @@ void main() {
     });
 
     test('does not celebrate milestones that are long gone', () {
-      expect(_started(65).habit.celebratedMilestones, {30, 60});
-      expect(_started(3).habit.celebratedMilestones, isEmpty);
+      expect(_started(65).habit.celebratedMilestones, {
+        1, 3, 7, 14, 30, 60, //
+      });
+      expect(_started(.5).habit.celebratedMilestones, isEmpty);
     });
 
     test('is never later than now', () {
@@ -60,9 +62,9 @@ void main() {
       final seed = store.habit.treeSeed;
       store.editHabit(name: 'n', firstStartedAt: _ago(40.5));
       expect(store.cleanDays().total, 40);
-      expect(store.habit.celebratedMilestones, {30});
+      expect(store.habit.celebratedMilestones, {1, 3, 7, 14, 30});
       store.editHabit(name: 'n', firstStartedAt: _ago(10.5));
-      expect(store.habit.celebratedMilestones, isEmpty);
+      expect(store.habit.celebratedMilestones, {1, 3, 7});
       expect(store.habit.treeSeed, seed);
     });
 
@@ -99,7 +101,9 @@ void main() {
       expect(DateTime.now().difference(store.habit.startedAt).inDays, 35);
       expect(_reached(store), [64]);
       expect(_bestDays(store), 64);
-      expect(store.habit.celebratedMilestones, {30}, reason: 'no late party');
+      expect(store.habit.celebratedMilestones, {
+        1, 3, 7, 14, 30, //
+      }, reason: 'no late party');
       _expectUnbroken(store);
     });
 

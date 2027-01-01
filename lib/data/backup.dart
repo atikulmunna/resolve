@@ -1,10 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
+import '../core/share_file.dart';
 import '../models/snapshot.dart';
 
 /// Backup export / import (Tier-3). Resolve is offline and single-device, so a
@@ -53,20 +51,13 @@ class Backup {
   static Future<void> shareDamaged(String document) =>
       _shareFile('resolve-damaged', 'Resolve damaged data', document);
 
-  static Future<void> _shareFile(
-    String name,
-    String subject,
-    String content,
-  ) async {
-    final dir = await getTemporaryDirectory();
+  static Future<void> _shareFile(String name, String subject, String content) {
     final stamp = DateTime.now().toIso8601String().split('T').first; // yyyy-MM-dd
-    final file = File('${dir.path}/$name-$stamp.json');
-    await file.writeAsString(content);
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: 'application/json')],
-        subject: subject,
-      ),
+    return shareFile(
+      name: '$name-$stamp.json',
+      bytes: utf8.encode(content),
+      mimeType: 'application/json',
+      subject: subject,
     );
   }
 

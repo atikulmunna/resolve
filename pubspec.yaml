@@ -35,13 +35,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # Bundled offline. Oswald & Space Grotesk ship as variable fonts;
-  # exact weights are applied at the call site via FontVariation('wght', …)
-  # so a single file covers every weight we use.
+  # Bundled offline. Space Grotesk ships as a variable font; exact weights are
+  # applied at the call site via FontVariation('wght', …) so a single file
+  # covers every weight we use.
   fonts:
-    - family: Oswald
-      fonts:
-        - asset: assets/fonts/Oswald.ttf
     - family: SpaceGrotesk
       fonts:
         - asset: assets/fonts/SpaceGrotesk.ttf

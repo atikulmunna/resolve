@@ -51,7 +51,9 @@ void main() {
       final fake = fakeNotifications();
       final start = DateTime.now().toUtc().subtract(streak).toIso8601String();
       SharedPreferences.setMockInitialValues({
-        'resolve.habit.v1': '{"id":"h","name":"n","startedAt":"$start"}',
+        'resolve.habit.v1':
+            '{"id":"h","name":"n","startedAt":"$start",'
+            '"celebratedMilestones":[1]}',
       });
       final store = await HabitStore.load(await StreakStorage.open());
       await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));

@@ -19,14 +19,47 @@ abstract final class TreeArt {
     final canvas = Canvas(recorder)
       ..translate(px / 2, px / 2)
       ..scale(dpr);
-    _paint(canvas, tree);
+    paint(canvas, tree);
     final picture = recorder.endRecording();
     final image = picture.toImageSync(px, px);
     picture.dispose();
     return image;
   }
 
-  static void _paint(Canvas canvas, Tree tree) {
+  /// Soft light around the bark. A gradient, not a blur.
+  static void paintHalo(Canvas canvas, double edge) {
+    final halo = edge * 1.34 + 14;
+    canvas.drawCircle(
+      Offset.zero,
+      halo,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          halo,
+          const [Color(0x4D10B981), Color(0x1F10B981), Color(0x0010B981)],
+          [edge * .86 / halo, edge * 1.08 / halo, 1],
+        ),
+    );
+  }
+
+  /// A ring with all the light on it.
+  static void paintLit(Canvas canvas, Path ring) {
+    for (final (width, color) in const [
+      (7.0, Color(0x3334D399)),
+      (2.2, Color(0xFFD8FFF0)),
+    ]) {
+      canvas.drawPath(
+        ring,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = color,
+      );
+    }
+  }
+
+  /// The whole tree, without anything that moves, around the origin.
+  static void paint(Canvas canvas, Tree tree) {
     final bark = tree.outline(tree.edge);
     canvas.drawPath(
       bark,
@@ -57,9 +90,8 @@ abstract final class TreeArt {
         )!.withValues(alpha: .42 + .34 * grain + .22 * ring.tone);
         width = .85 + .55 * ring.tone + (ring.day % 7 == 0 ? .35 : 0);
       } else {
-        color = const Color(
-          0xFF3F7D68,
-        ).withValues(alpha: .28 + .18 * grain + .22 * ring.tone);
+        color = const Color(0xFF3F7D68)
+            .withValues(alpha: .28 + .18 * grain + .22 * ring.tone);
         width = .7 + .4 * ring.tone;
       }
       // Keep dark wood between rings, however tightly they are packed.
@@ -220,19 +252,7 @@ class TreePainter extends CustomPainter {
     if (edge < 1) return;
     final heal = before == null ? 1.0 : healing?.value ?? 1.0;
 
-    // Soft light around the bark. A gradient, not a blur.
-    final halo = edge * 1.34 + 14;
-    canvas.drawCircle(
-      Offset.zero,
-      halo,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          Offset.zero,
-          halo,
-          const [Color(0x4D10B981), Color(0x1F10B981), Color(0x0010B981)],
-          [edge * .86 / halo, edge * 1.08 / halo, 1],
-        ),
-    );
+    TreeArt.paintHalo(canvas, edge);
 
     canvas.save();
     if (g < 1) canvas.clipPath(tree.outline(edge));
@@ -292,9 +312,8 @@ class TreePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.3
-          ..color = const Color(
-            0xFFB9FFE3,
-          ).withValues(alpha: .55 * (1 - t) * near * near),
+          ..color = const Color(0xFFB9FFE3)
+              .withValues(alpha: .55 * (1 - t) * near * near),
       );
     }
   }
@@ -312,11 +331,16 @@ class TreePainter extends CustomPainter {
       at,
       30,
       Paint()
-        ..shader = ui.Gradient.radial(at, 30, [
-          const Color(0xFFE9FFF6).withValues(alpha: .85 * glow),
-          const Color(0xFF6EE7B7).withValues(alpha: .30 * glow),
-          const Color(0x006EE7B7),
-        ], const [0, .3, 1]),
+        ..shader = ui.Gradient.radial(
+          at,
+          30,
+          [
+            const Color(0xFFE9FFF6).withValues(alpha: .85 * glow),
+            const Color(0xFF6EE7B7).withValues(alpha: .30 * glow),
+            const Color(0x006EE7B7),
+          ],
+          const [0, .3, 1],
+        ),
     );
     canvas.drawCircle(
       at,
@@ -337,19 +361,7 @@ class TreePainter extends CustomPainter {
       TreeArt.paintScar(canvas, tree, scar);
       return;
     }
-    final path = tree.ringPaths[tree.rings.indexOf(pick.ring!)];
-    for (final (width, color) in const [
-      (7.0, Color(0x3334D399)),
-      (2.2, Color(0xFFD8FFF0)),
-    ]) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..color = color,
-      );
-    }
+    TreeArt.paintLit(canvas, tree.ringPaths[tree.rings.indexOf(pick.ring!)]);
   }
 
   void _paintMinute(Canvas canvas, Path track, double edge, double strength) {
@@ -373,9 +385,8 @@ class TreePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3.4 * (1 - e) + .6
-          ..color = const Color(
-            0xFF6EE7B7,
-          ).withValues(alpha: (1 - e) * strength),
+          ..color = const Color(0xFF6EE7B7)
+              .withValues(alpha: (1 - e) * strength),
       );
     }
 

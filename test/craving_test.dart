@@ -359,13 +359,13 @@ void main() {
     await _advance(tester);
     await _tap(tester, find.byIcon(Icons.more_horiz));
     await _tap(tester, find.text('Journey'));
-    expect(find.text('CRAVINGS BEATEN'), findsOneWidget);
     expect(
-      find.textContaining(
-        'Most common craving trigger: bored',
-        findRichText: true,
-      ),
+      find.textContaining('3 cravings beaten, half of them within a minute.'),
       findsOneWidget,
     );
+    await tester.scrollUntilVisible(find.text('Tired'), 300);
+    final most = tester.getTopLeft(find.text('Bored'));
+    expect(most.dy, lessThan(tester.getTopLeft(find.text('Tired')).dy));
+    expect(find.text('2 times'), findsOneWidget);
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:resolve/core/clean_days.dart';
 import 'package:resolve/core/danger_hours.dart';
+import 'package:resolve/core/milestones.dart';
 import 'package:resolve/core/notifications.dart';
 import 'package:resolve/core/streak.dart';
 import 'package:resolve/data/habit_store.dart';
@@ -37,6 +38,7 @@ Snapshot _history(DateTime time, {int days = 6}) => Snapshot(
     name: 'No secrets',
     startedAt: DateTime.now().toUtc().subtract(const Duration(days: 20)),
     treeSeed: 1,
+    celebratedMilestones: Milestone.within(20),
   ),
   cravings: [
     for (var d = 1; d <= days; d++)
@@ -272,7 +274,10 @@ void main() {
         ..restore(before)
         ..createHabit(name: 'last');
       await store.syncAlerts();
-      expect(fake.scheduled.keys, unorderedEquals([30, 60, 90]));
+      expect(
+        fake.scheduled.keys,
+        unorderedEquals([for (final m in Milestone.firstYear) m.days]),
+      );
     });
   });
 

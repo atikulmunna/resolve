@@ -226,8 +226,9 @@ void main() {
   testWidgets('Journey shows days clean', (tester) async {
     await _home(tester);
     await _menu(tester, 'Journey');
-    expect(find.text('42 of 45'), findsOneWidget);
-    expect(find.text('DAYS CLEAN'), findsOneWidget);
+    expect(find.text('42'), findsOneWidget);
+    expect(find.text('days clean'), findsOneWidget);
+    expect(find.text('of 45'), findsOneWidget);
   });
 
   testWidgets('every step fits small screens and large text', (tester) async {

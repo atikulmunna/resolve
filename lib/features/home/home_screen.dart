@@ -17,11 +17,11 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/toast.dart';
-import '../celebration/celebration_screen.dart';
 import '../craving/craving_screen.dart';
 import '../create/create_screen.dart';
 import '../journey/journey_screen.dart';
 import '../letter/letter_screen.dart';
+import '../milestone/milestone_screen.dart';
 import '../relapse/relapse_sheet.dart';
 import 'home_menu.dart';
 import 'readout.dart';
@@ -50,9 +50,6 @@ class _HomeScreenState extends State<HomeScreen>
     vsync: this,
     duration: const Duration(seconds: 1),
   );
-
-  /// Guards against re-presenting while a celebration is already up.
-  bool _celebrating = false;
 
   TreePick? _pick;
 
@@ -120,20 +117,17 @@ class _HomeScreenState extends State<HomeScreen>
     if (mounted) setState(() => _hours = on ? store.dangerHours : null);
   }
 
-  /// Present the celebration the first time the live streak crosses a
-  /// milestone. `markCelebrated` saves that it fired; a relapse re-arms them.
+  /// Show a milestone the first time the live streak is seen past it. Only the
+  /// newest one: after an update or a long break, the smaller ones are old
+  /// news. `markCelebrated` saves that it was shown; a relapse re-arms them.
   void _maybeCelebrate() {
-    if (_celebrating || !mounted) return;
     final habit = widget.store.habit;
-    final days = Streak.since(habit.startedAt).days;
-    for (final m in kMilestones) {
-      if (days >= m && !habit.celebratedMilestones.contains(m)) {
-        _celebrating = true;
-        widget.store.markCelebrated(m);
-        showCelebration(context, m).whenComplete(() => _celebrating = false);
-        break;
-      }
-    }
+    final m = Milestone.last(Streak.since(habit.startedAt).days);
+    if (m == null || habit.celebratedMilestones.contains(m.days)) return;
+    // Wait for an open menu, question or relapse sheet.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    widget.store.markCelebrated(m.days);
+    showMilestone(context, widget.store, m, reached: true);
   }
 
   @override
