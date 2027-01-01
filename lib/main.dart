@@ -13,6 +13,7 @@ import 'data/streak_storage.dart';
 import 'features/craving/craving_screen.dart';
 import 'models/craving.dart';
 import 'models/habit.dart';
+import 'models/letter.dart';
 import 'models/mood.dart';
 import 'models/relapse.dart';
 import 'models/snapshot.dart';
@@ -145,5 +146,15 @@ void _seedDemo(HabitStore store) {
     bestStreakMs: [for (final r in relapses) r.reachedMs].reduce(math.max),
   );
 
-  store.restore(Snapshot(habit, relapses: relapses, cravings: cravings));
+  final letter = Letter(
+    text:
+        "You know this feeling. It comes, it gets loud, and then it goes. "
+        "Every time.\n\nRight now I'm writing this after a whole evening with a "
+        "book, and I feel like myself again. Don't trade that for ten minutes "
+        "of scrolling.\n\nPut the phone in the other room. I'm proud of you.",
+    sealedAt: at(12, 22),
+  );
+  store.restore(
+    Snapshot(habit, relapses: relapses, cravings: cravings, letter: letter),
+  );
 }

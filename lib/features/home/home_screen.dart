@@ -20,6 +20,7 @@ import '../celebration/celebration_screen.dart';
 import '../craving/craving_screen.dart';
 import '../create/create_screen.dart';
 import '../journey/journey_screen.dart';
+import '../letter/letter_screen.dart';
 import '../relapse/relapse_sheet.dart';
 import 'home_menu.dart';
 import 'readout.dart';
@@ -165,13 +166,24 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _openMenu() async {
-    final action = await showHomeMenu(context, why: widget.store.habit.why);
+    final store = widget.store;
+    final action = await showHomeMenu(
+      context,
+      why: store.habit.why,
+      letter: store.letterDraft != null
+          ? 'Draft'
+          : store.letter != null
+          ? 'Sealed'
+          : null,
+    );
     if (action == null || !mounted) return;
     // An old Undo must not reach past what happens next.
     ScaffoldMessenger.of(context).clearSnackBars();
     switch (action) {
       case HomeAction.journey:
         _push(JourneyScreen(store: widget.store));
+      case HomeAction.letter:
+        _push(LetterScreen(store: widget.store));
       case HomeAction.edit:
         _push(CreateScreen(store: widget.store, edit: true));
       case HomeAction.settings:

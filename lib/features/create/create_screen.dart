@@ -78,6 +78,7 @@ class _CreateScreenState extends State<CreateScreen> {
       'your best streak',
       if (relapses > 0) some(relapses, 'relapse', 'relapses'),
       if (cravings > 0) some(cravings, 'beaten craving', 'beaten cravings'),
+      if (widget.store.letter != null) 'your letter',
     ];
     final all = log.length == 1
         ? log.single

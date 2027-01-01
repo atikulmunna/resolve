@@ -1,5 +1,6 @@
 import 'craving.dart';
 import 'habit.dart';
+import 'letter.dart';
 import 'relapse.dart';
 
 /// Everything Resolve knows, as one unit: what is saved, backed up, restored
@@ -9,42 +10,57 @@ class Snapshot {
     this.habit, {
     this.relapses = const [],
     this.cravings = const [],
+    this.letter,
+    this.letterDraft,
   });
 
   final Habit habit;
   final List<Relapse> relapses;
   final List<Craving> cravings;
+  final Letter? letter;
+
+  /// A letter that isn't sealed yet.
+  final String? letterDraft;
 
   Map<String, dynamic> toJson() => {
     'habit': habit.toJson(),
     'relapses': [for (final r in relapses) r.toJson()],
     'cravings': [for (final c in cravings) c.toJson()],
+    'letter': letter?.toJson(),
+    'letterDraft': letterDraft,
   };
 
   /// Throws when something can't be read. With [onDamaged], only a damaged
-  /// habit does: a damaged log entry is reported and left out.
+  /// habit does: anything else that is damaged is reported and left out.
   factory Snapshot.fromJson(
     Map<String, dynamic> json, {
     void Function()? onDamaged,
   }) {
-    List<T> log<T>(String key, T Function(Map<String, dynamic>) read) {
-      final entries = <T>[];
-      for (final entry in json[key] as List? ?? const []) {
-        try {
-          entries.add(read(entry as Map<String, dynamic>));
-        } catch (_) {
-          if (onDamaged == null) rethrow;
-          onDamaged();
-        }
+    T? part<T>(Object? saved, T Function(Map<String, dynamic>) read) {
+      if (saved == null) return null;
+      try {
+        return read(saved as Map<String, dynamic>);
+      } catch (_) {
+        if (onDamaged == null) rethrow;
+        onDamaged();
+        return null;
       }
-      return entries;
     }
 
+    List<T> log<T>(String key, T Function(Map<String, dynamic>) read) => [
+      for (final entry in json[key] as List? ?? const [])
+        // An empty entry is damage too.
+        ?part(entry ?? const <String, dynamic>{}, read),
+    ];
+
+    final draft = json['letterDraft'];
     return Snapshot(
       Habit.fromJson(json['habit'] as Map<String, dynamic>),
       relapses: log('relapses', Relapse.fromJson),
-      // Not there before 2.0.
+      // 1.0 had no cravings, and 1.0.5 no letter.
       cravings: log('cravings', Craving.fromJson),
+      letter: part(json['letter'], Letter.fromJson),
+      letterDraft: draft is String ? draft : null,
     );
   }
 }

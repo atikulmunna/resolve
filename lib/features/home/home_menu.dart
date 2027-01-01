@@ -3,18 +3,25 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 
-enum HomeAction { journey, edit, settings, relapse }
+enum HomeAction { journey, letter, edit, settings, relapse }
 
 enum SettingsAction { alerts, newHabit, saveBackup, restoreBackup }
 
 /// The (⋯) menu: the user's own reason, then where they can go.
-Future<HomeAction?> showHomeMenu(BuildContext context, {String? why}) {
+///
+/// [letter] says how far the letter is, if there is one.
+Future<HomeAction?> showHomeMenu(
+  BuildContext context, {
+  String? why,
+  String? letter,
+}) {
   final reason = why?.trim() ?? '';
   return _showMenu(
     context,
     heading: reason.isEmpty ? null : '“$reason”',
-    items: const [
+    items: [
       (HomeAction.journey, 'Journey', null),
+      (HomeAction.letter, 'Letter to yourself', letter),
       (HomeAction.edit, 'Edit habit', null),
       (HomeAction.settings, 'Settings', null),
       (HomeAction.relapse, 'Log a relapse', null),

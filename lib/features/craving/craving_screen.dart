@@ -6,13 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart';
 import '../../core/keep_awake.dart';
 import '../../core/streak.dart';
+import '../../core/transitions.dart';
 import '../../data/habit_store.dart';
 import '../../models/craving.dart';
+import '../../models/letter.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/form_parts.dart';
 import '../../widgets/mark_page.dart';
 import '../home/readout.dart';
+import '../letter/letter_screen.dart';
+import '../letter/letter_seal.dart';
 import '../relapse/relapse_sheet.dart';
 import 'breath.dart';
 import 'strength_picker.dart';
@@ -46,8 +50,9 @@ Future<void> showCraving(BuildContext context, HabitStore store) async {
   }
 }
 
-/// First breathing, with the user's own reason, for as long as it takes. Then,
-/// once it has passed, how strong it was and what set it off.
+/// First breathing, with the user's own reason, for as long as it takes. Their
+/// letter can be opened here and nowhere else. Then, once it has passed, how
+/// strong it was and what set it off.
 ///
 /// "It passed" saves the craving straight away. The details are optional and
 /// each is saved as it is tapped, so closing the app loses nothing.
@@ -77,6 +82,9 @@ class _CravingScreenState extends State<CravingScreen>
 
   BreathPhase _phase = BreathPhase.inhale;
 
+  /// The letter is open. Breathing waits behind it.
+  bool _reading = false;
+
   /// The saved craving, once it has passed.
   String? _id;
   int? _strength;
@@ -103,7 +111,7 @@ class _CravingScreenState extends State<CravingScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_id != null) return;
+    if (_id != null || _reading) return;
     if (state == AppLifecycleState.resumed) {
       if (!_clock.isAnimating) _clock.repeat();
     } else {
@@ -130,7 +138,22 @@ class _CravingScreenState extends State<CravingScreen>
     HapticFeedback.mediumImpact();
     _clock.stop();
     KeepAwake.set(false);
-    setState(() => _id = widget.store.beatCraving(since: _openedAt));
+    setState(() {
+      _reading = false;
+      _id = widget.store.beatCraving(since: _openedAt);
+    });
+  }
+
+  void _openLetter() {
+    HapticFeedback.mediumImpact();
+    _clock.stop();
+    setState(() => _reading = true);
+  }
+
+  void _closeLetter() {
+    _phase = _breath().phase; // no tap for the phases that went by meanwhile
+    _clock.repeat();
+    setState(() => _reading = false);
   }
 
   void _describe({int? strength, Trigger? trigger}) {
@@ -143,18 +166,29 @@ class _CravingScreenState extends State<CravingScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.black,
-      body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 420),
-          child: _id == null ? _breathing() : _afterwards(),
+    final letter = widget.store.letter;
+    return PopScope(
+      canPop: !_reading,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeLetter();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.black,
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 420),
+            child: _id != null
+                ? _afterwards()
+                : _reading && letter != null
+                ? _opened(letter)
+                : _breathing(letter),
+          ),
         ),
       ),
     );
   }
 
-  Reading _reading() {
+  Reading _count() {
     final b = _breath();
     final e = _elapsed;
     return (
@@ -168,7 +202,7 @@ class _CravingScreenState extends State<CravingScreen>
     );
   }
 
-  Widget _breathing() {
+  Widget _breathing(Letter? letter) {
     final why = widget.store.habit.why?.trim() ?? '';
     return MarkPage(
       key: const ValueKey('breathing'),
@@ -192,7 +226,7 @@ class _CravingScreenState extends State<CravingScreen>
       words: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Readout.numbers(clock: _clock, read: _reading),
+          Readout.numbers(clock: _clock, read: _count),
           const SizedBox(height: 16),
           Text(
             why.isEmpty
@@ -207,6 +241,10 @@ class _CravingScreenState extends State<CravingScreen>
       ),
       actions: Column(
         children: [
+          if (letter != null) ...[
+            _letterButton(),
+            const SizedBox(height: 10),
+          ],
           PrimaryButton(label: 'It passed', onTap: _passed),
           const SizedBox(height: 4),
           SecondaryButton(
@@ -215,6 +253,62 @@ class _CravingScreenState extends State<CravingScreen>
           ),
         ],
       ),
+    );
+  }
+
+  Widget _letterButton() => FilledButton.icon(
+    onPressed: _openLetter,
+    style: FilledButton.styleFrom(
+      backgroundColor: AppColors.quiet,
+      foregroundColor: AppColors.emerald300,
+      minimumSize: const Size.fromHeight(60),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      shape: const StadiumBorder(),
+      textStyle: AppType.groteskStyle(size: 18, weight: 600),
+    ),
+    icon: SealIcon(seed: widget.store.habit.treeSeed),
+    label: const Text('Open your letter'),
+  );
+
+  Widget _opened(Letter letter) {
+    return Column(
+      key: const ValueKey('letter'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BackArrow(onTap: _closeLetter),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            children: [
+              Text(
+                'You wrote this on ${Fmt.date(letter.sealedAt.toLocal())}',
+                style: AppType.groteskStyle(
+                  size: 16,
+                  color: const Color(0x99FFFFFF),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                letter.text,
+                style: AppType.groteskStyle(size: 22, height: 1.5),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          child: Column(
+            children: [
+              PrimaryButton(label: 'It passed', onTap: _passed),
+              const SizedBox(height: 4),
+              SecondaryButton(
+                label: 'Back to breathing',
+                onTap: _closeLetter,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -296,9 +390,25 @@ class _CravingScreenState extends State<CravingScreen>
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-          child: PrimaryButton(
-            label: 'Done',
-            onTap: () => Navigator.of(context).pop(),
+          child: Column(
+            children: [
+              PrimaryButton(
+                label: 'Done',
+                onTap: () => Navigator.of(context).pop(),
+              ),
+              // Nobody knows better what will help next time.
+              if (widget.store.letter == null) ...[
+                const SizedBox(height: 4),
+                SecondaryButton(
+                  label: 'Write a letter for next time',
+                  onTap: () => Navigator.of(context).pushReplacement(
+                    SlideUpRoute<void>(
+                      child: LetterScreen(store: widget.store),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],

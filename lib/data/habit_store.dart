@@ -9,12 +9,14 @@ import '../core/notifications.dart';
 import '../core/widget_bridge.dart';
 import '../models/craving.dart';
 import '../models/habit.dart';
+import '../models/letter.dart';
 import '../models/mood.dart';
 import '../models/relapse.dart';
 import '../models/snapshot.dart';
 import 'streak_storage.dart';
 
-/// Source of truth for the single habit, its relapses and its beaten cravings.
+/// Source of truth for the single habit, its relapses, its beaten cravings and
+/// its letter.
 ///
 /// Backed by [StreakStorage]: every mutation persists immediately so the state
 /// survives restarts (FR-7). The live streak is always derived from the stored
@@ -34,6 +36,8 @@ class HabitStore extends ChangeNotifier {
   Habit? _habit;
   List<Relapse> _relapses = const [];
   List<Craving> _cravings = const [];
+  Letter? _letter;
+  String? _letterDraft;
 
   /// How loading went. When it is [LoadStatus.unreadable] the app must say so
   /// instead of showing onboarding as if this were a first run.
@@ -61,6 +65,12 @@ class HabitStore extends ChangeNotifier {
   /// itself.
   List<Craving> get cravings => _cravings;
 
+  /// Sealed: only craving mode may show its text.
+  Letter? get letter => _letter;
+
+  /// A letter that was started and not sealed yet.
+  String? get letterDraft => _letterDraft;
+
   int get relapseCount => _relapses.length;
 
   /// Load persisted state. On first run there is no habit yet - returns an
@@ -80,13 +90,20 @@ class HabitStore extends ChangeNotifier {
 
   /// Everything there is, to back up or to come back to. Only valid once
   /// [isConfigured].
-  Snapshot get snapshot =>
-      Snapshot(habit, relapses: _relapses, cravings: _cravings);
+  Snapshot get snapshot => Snapshot(
+    habit,
+    relapses: _relapses,
+    cravings: _cravings,
+    letter: _letter,
+    letterDraft: _letterDraft,
+  );
 
   void _take(Snapshot data) {
     _habit = data.habit;
     _relapses = _newestFirst(data.relapses, (r) => r.at);
     _cravings = _newestFirst(data.cravings, (c) => c.at);
+    _letter = data.letter;
+    _letterDraft = data.letterDraft;
   }
 
   // Persist the full state. Fire-and-forget: storage queues the writes in order,
@@ -142,6 +159,8 @@ class HabitStore extends ChangeNotifier {
     );
     _relapses = const [];
     _cravings = const [];
+    _letter = null;
+    _letterDraft = null;
     _isNew = true;
     _changed();
   }
@@ -270,6 +289,30 @@ class HabitStore extends ChangeNotifier {
       for (final c in _cravings)
         c.id == id ? c.describedAs(strength: strength, trigger: trigger) : c,
     ]);
+    _persist();
+    notifyListeners();
+  }
+
+  /// Close the letter. It replaces an earlier one.
+  void sealLetter(String text) {
+    _letter = Letter(text: text.trim(), sealedAt: _whole(DateTime.now()));
+    _letterDraft = null;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Remember an unfinished letter. An empty one is forgotten.
+  void keepLetterDraft(String text) {
+    final draft = _orNull(text);
+    if (draft == _letterDraft) return;
+    _letterDraft = draft;
+    _persist();
+    notifyListeners();
+  }
+
+  void removeLetter() {
+    _letter = null;
+    _letterDraft = null;
     _persist();
     notifyListeners();
   }
