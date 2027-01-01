@@ -1,31 +1,62 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../features/celebration/milestone_copy.dart';
 import '../models/habit.dart';
+import 'danger_hours.dart';
 import 'milestones.dart';
 
-/// Local milestone notifications. Fires the moment the streak crosses a
-/// milestone, even with the app closed.
+/// What Resolve can send. Android has one permission for both, so each also has
+/// a switch of its own.
+enum Alert {
+  milestones('resolve.alerts.milestones'),
+  dangerHours('resolve.alerts.hours');
+
+  const Alert(this._key);
+
+  /// Saves the user's answer. Nothing is saved until there is one.
+  final String _key;
+}
+
+/// Local notifications: a milestone the moment the streak crosses it, and a
+/// heads-up shortly before the danger hours, even with the app closed.
 ///
 /// No backend: every notification is scheduled on the phone at an absolute
-/// instant (`startedAt + threshold days`). That instant doesn't depend on the
-/// time zone, so everything is scheduled in UTC.
+/// instant, in UTC.
 ///
 /// Scheduling never asks for permission. Android simply shows nothing until the
-/// user allows it, which Home offers after the first ring closes.
+/// user allows it.
 class NotificationService {
   NotificationService._();
-  static final NotificationService instance = NotificationService._();
+  static NotificationService _instance = NotificationService._();
+  static NotificationService get instance => _instance;
+
+  /// Tests each need their own.
+  @visibleForTesting
+  static void reset() => _instance = NotificationService._();
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _ready;
 
-  static const String _channelId = 'resolve.milestones';
-  static const String _channelName = 'Milestones';
+  /// The sync that runs now. The next one waits for it, so an older state can
+  /// never overwrite a newer one.
+  Future<void> _syncing = Future.value();
+
+  /// Set by 1.0.5 once it had offered milestone alerts.
   static const String _offeredKey = 'resolve.alerts.offered';
+
+  /// Heads-ups are scheduled this far ahead, and again whenever the app is
+  /// opened. Left alone for longer than that, they stop.
+  static const int _daysAhead = 14;
+
+  /// Android may deliver up to an hour late to save battery.
+  static const Duration _headStart = Duration(minutes: 30);
+
+  /// Above every milestone, whose ids are their days.
+  static const int _firstHoursId = 1000;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
@@ -38,58 +69,130 @@ class NotificationService {
     ),
   );
 
-  /// Whether Android currently lets Resolve show notifications.
-  Future<bool> isAllowed() async =>
+  Future<bool> _allowed() async =>
       await _android?.areNotificationsEnabled() ?? false;
 
-  /// Whether to offer alerts: never offered before, and not already allowed.
-  Future<bool> shouldOffer() async {
+  /// Milestones need no answer of their own: whoever allowed notifications in
+  /// 1.0 allowed them for milestones.
+  static bool _wanted(SharedPreferences prefs, Alert alert) =>
+      prefs.getBool(alert._key) ?? alert == Alert.milestones;
+
+  /// Whether [alert] really reaches the user.
+  Future<bool> isOn(Alert alert) async =>
+      _wanted(await SharedPreferences.getInstance(), alert) && await _allowed();
+
+  /// Whether the user was never asked about [alert].
+  Future<bool> shouldOffer(Alert alert) async {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_offeredKey) ?? false) return false;
-    return !await isAllowed();
+    if (prefs.getBool(alert._key) != null) return false;
+    return alert != Alert.milestones ||
+        !(prefs.getBool(_offeredKey) ?? false) && !await _allowed();
   }
 
-  Future<void> markOffered() async =>
-      (await SharedPreferences.getInstance()).setBool(_offeredKey, true);
-
-  /// Show Android's own permission question. Returns whether alerts are allowed.
-  Future<bool> requestPermission() async {
+  /// Switch [alert] on, showing Android's own permission question if needed.
+  /// Returns false when Android says no. Call [sync] afterwards.
+  Future<bool> turnOn(Alert alert) async {
+    final prefs = await SharedPreferences.getInstance();
     await _init();
-    return await _android?.requestNotificationsPermission() ?? false;
+    final had = await _allowed();
+    final allowed =
+        had || (await _android?.requestNotificationsPermission() ?? false);
+    await prefs.setBool(alert._key, allowed);
+    // The permission opens the door for both. Let in only the one asked for.
+    for (final other in Alert.values) {
+      if (!had && allowed && prefs.getBool(other._key) == null) {
+        await prefs.setBool(other._key, false);
+      }
+    }
+    return allowed;
   }
 
-  /// Match the scheduled notifications to the habit: cancel all, then schedule
-  /// every milestone still ahead. Called after anything that moves `startedAt`.
-  Future<void> syncMilestones(Habit habit) async {
+  /// Also the answer "no" to an offer. Call [sync] afterwards.
+  Future<void> turnOff(Alert alert) async =>
+      (await SharedPreferences.getInstance()).setBool(alert._key, false);
+
+  /// Match what is scheduled to the habit: cancel all, then schedule every
+  /// milestone still ahead and the next heads-ups.
+  Future<void> sync(Habit habit, DangerHours? hours) => _syncing = _syncing
+      // One that failed must not take the next one with it.
+      .catchError((_) {})
+      .then((_) => _sync(habit, hours));
+
+  Future<void> _sync(Habit habit, DangerHours? hours) async {
     await _init();
+    final prefs = await SharedPreferences.getInstance();
     await _plugin.cancelAll();
+    if (_wanted(prefs, Alert.milestones)) await _scheduleMilestones(habit);
+    if (hours != null && _wanted(prefs, Alert.dangerHours)) {
+      await _scheduleHeadsUps(hours);
+    }
+  }
 
+  Future<void> _scheduleMilestones(Habit habit) async {
     final startedAt = habit.startedAt.toUtc();
     final now = DateTime.now().toUtc();
-
     for (final m in kMilestones) {
       if (habit.celebratedMilestones.contains(m)) continue;
       final fireAt = startedAt.add(Duration(days: m));
       if (!fireAt.isAfter(now)) continue; // already passed
 
       final copy = kMilestoneCopy[m];
-      await _plugin.zonedSchedule(
-        id: m, // the day threshold, so repeats replace each other
+      await _schedule(
+        m, // the day threshold, so repeats replace each other
+        fireAt,
         title: copy?.title ?? '$m Days',
         body: copy?.message ?? "You've reached $m days.",
-        scheduledDate: tz.TZDateTime.from(fireAt, tz.UTC),
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channelId,
-            _channelName,
-            channelDescription: 'Streak milestone celebrations',
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
+        details: const AndroidNotificationDetails(
+          'resolve.milestones',
+          'Milestones',
+          channelDescription: 'Streak milestone celebrations',
+          importance: Importance.high,
+          priority: Priority.high,
         ),
-        // A day-sized target needs no exact-alarm permission.
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       );
     }
   }
+
+  /// Anyone may see the phone light up, so the text names neither the habit nor
+  /// a craving.
+  Future<void> _scheduleHeadsUps(DangerHours hours) async {
+    final now = DateTime.now();
+    for (var i = 0; i < _daysAhead; i++) {
+      final fireAt = hours.startsOn(now, days: i).subtract(_headStart);
+      if (!fireAt.isAfter(now)) continue;
+      await _schedule(
+        _firstHoursId + i,
+        fireAt,
+        title: 'A heads-up for $hours',
+        body: 'Often a hard stretch. Have something else ready.',
+        details: AndroidNotificationDetails(
+          'resolve.hours',
+          'Danger hours',
+          channelDescription: 'A quiet heads-up before your danger hours',
+          playSound: false,
+          category: AndroidNotificationCategory.reminder,
+          visibility: NotificationVisibility.private,
+          // Gone by itself once the hours are over.
+          timeoutAfter:
+              (_headStart + Duration(minutes: hours.minutes)).inMilliseconds,
+        ),
+      );
+    }
+  }
+
+  Future<void> _schedule(
+    int id,
+    DateTime at, {
+    required String title,
+    required String body,
+    required AndroidNotificationDetails details,
+  }) => _plugin.zonedSchedule(
+    id: id,
+    title: title,
+    body: body,
+    scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+    notificationDetails: NotificationDetails(android: details),
+    // Neither needs the exact-alarm permission.
+    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+  );
 }

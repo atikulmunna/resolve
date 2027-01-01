@@ -5,7 +5,13 @@ import '../../theme/app_typography.dart';
 
 enum HomeAction { journey, letter, edit, settings, relapse }
 
-enum SettingsAction { alerts, newHabit, saveBackup, restoreBackup }
+enum SettingsAction {
+  milestones,
+  dangerHours,
+  newHabit,
+  saveBackup,
+  restoreBackup,
+}
 
 /// The (⋯) menu: the user's own reason, then where they can go.
 ///
@@ -32,13 +38,16 @@ Future<HomeAction?> showHomeMenu(
 
 Future<SettingsAction?> showSettingsMenu(
   BuildContext context, {
-  required bool alertsOn,
+  required bool milestonesOn,
+  required bool dangerHoursOn,
 }) {
+  String state(bool on) => on ? 'On' : 'Off';
   return _showMenu(
     context,
     heading: 'Settings',
     items: [
-      (SettingsAction.alerts, 'Milestone alerts', alertsOn ? 'On' : 'Off'),
+      (SettingsAction.milestones, 'Milestone alerts', state(milestonesOn)),
+      (SettingsAction.dangerHours, 'Danger hours', state(dangerHoursOn)),
       (SettingsAction.saveBackup, 'Save a backup', null),
       (SettingsAction.restoreBackup, 'Restore a backup', null),
       (SettingsAction.newHabit, 'Start a new habit', null),

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../core/clean_days.dart';
+import '../core/danger_hours.dart';
 import '../core/milestones.dart';
 import '../core/notifications.dart';
 import '../core/widget_bridge.dart';
@@ -114,17 +115,16 @@ class HabitStore extends ChangeNotifier {
     unawaited(storage.save(snapshot));
   }
 
-  // Reconcile scheduled milestone notifications with current state. Gated to
-  // the persisted store so sample/preview instances never touch platform
-  // channels. Fire-and-forget, like [_persist].
-  void _syncNotifications() {
+  /// Match the scheduled notifications to the current state. Gated to the
+  /// persisted store so sample/preview instances never touch platform channels.
+  Future<void> syncAlerts() async {
     final habit = _habit;
     if (_storage == null || habit == null) return;
-    unawaited(NotificationService.instance.syncMilestones(habit));
+    await NotificationService.instance.sync(habit, dangerHours);
   }
 
   // Push the current habit to the home-screen widget. Gated + fire-and-forget,
-  // same as [_syncNotifications].
+  // same as [syncAlerts].
   void _pushWidget() {
     final habit = _habit;
     if (_storage == null || habit == null) return;
@@ -137,6 +137,13 @@ class HabitStore extends ChangeNotifier {
   /// The whole record: clean days out of all days since [firstStartedAt].
   CleanDays cleanDays({DateTime? now}) =>
       CleanDays.of(habit.startedAt, _relapses, now: now);
+
+  /// When the hard moments tend to come: beaten cravings and relapses together.
+  /// Null without a clear pattern.
+  DangerHours? get dangerHours => DangerHours.find([
+    for (final c in _cravings) c.at,
+    for (final r in _relapses) r.at,
+  ]);
 
   /// Whether the habit was set up since the app was opened.
   bool get isNew => _isNew;
@@ -279,6 +286,7 @@ class HabitStore extends ChangeNotifier {
     );
     _cravings = _newestFirst([craving, ..._cravings], (c) => c.at);
     _persist();
+    unawaited(syncAlerts()); // the danger hours may have moved
     notifyListeners();
     return craving.id;
   }
@@ -325,7 +333,7 @@ class HabitStore extends ChangeNotifier {
 
   void _changed() {
     _persist();
-    _syncNotifications();
+    unawaited(syncAlerts());
     _pushWidget();
     notifyListeners();
   }

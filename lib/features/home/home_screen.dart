@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clean_days.dart';
+import '../../core/danger_hours.dart';
 import '../../core/milestones.dart';
 import '../../core/notifications.dart';
 import '../../core/streak.dart';
@@ -55,6 +56,9 @@ class _HomeScreenState extends State<HomeScreen>
 
   TreePick? _pick;
 
+  /// The danger hours, while their heads-up is on.
+  DangerHours? _hours;
+
   // After a relapse, the finished streak stays on screen until its scar opens.
   late DateTime _startedAt;
   late int _relapseCount;
@@ -71,7 +75,10 @@ class _HomeScreenState extends State<HomeScreen>
     _clock
       ..addListener(_maybeCelebrate)
       ..repeat();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _greet());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _readHours();
+      _greet();
+    });
   }
 
   @override
@@ -102,6 +109,15 @@ class _HomeScreenState extends State<HomeScreen>
     _startedAt = habit.startedAt;
     _relapseCount = store.relapseCount;
     setState(() {});
+    _readHours();
+  }
+
+  Future<void> _readHours() async {
+    final store = widget.store;
+    final on =
+        store.isPersisted &&
+        await NotificationService.instance.isOn(Alert.dangerHours);
+    if (mounted) setState(() => _hours = on ? store.dangerHours : null);
   }
 
   /// Present the celebration the first time the live streak crosses a
@@ -124,6 +140,10 @@ class _HomeScreenState extends State<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       if (!_clock.isAnimating) _clock.repeat();
+      // Keep the heads-ups coming while the app is in use. They may also have
+      // been switched off in Android's settings.
+      widget.store.syncAlerts();
+      _readHours();
     } else {
       _clock.stop();
       // Keep the home-screen widget current for the next time it is seen.
@@ -139,30 +159,75 @@ class _HomeScreenState extends State<HomeScreen>
       );
       return;
     }
-    // Ask about alerts once, after the first ring has closed. By then the
-    // question means something, and it never stands in front of the first launch.
-    // A habit set up this minute with an old start date can wait as well.
+    // Ask about each alert once, and one at a time. Milestones wait until the
+    // first ring has closed: by then the question means something, and it never
+    // stands in front of the first launch. A habit set up this minute with an
+    // old start date can wait as well.
     final store = widget.store;
-    if (!store.isPersisted ||
-        store.isNew ||
-        Streak.since(store.habit.startedAt).days < 1) {
+    if (!store.isPersisted || store.isNew) return;
+    final alerts = NotificationService.instance;
+    if (Streak.since(store.habit.startedAt).days >= 1 &&
+        await alerts.shouldOffer(Alert.milestones)) {
+      await _offer(
+        Alert.milestones,
+        title: 'Hear about your milestones?',
+        message:
+            'Resolve can send one notification when you reach a milestone.',
+        yes: 'Yes, tell me',
+      );
       return;
     }
-    final alerts = NotificationService.instance;
-    if (!await alerts.shouldOffer() || !mounted || _celebrating) return;
-    await alerts.markOffered();
-    if (!mounted) return;
-    final yes = await showConfirmDialog(
+    final hours = store.dangerHours;
+    if (hours != null && await alerts.shouldOffer(Alert.dangerHours)) {
+      await _offerHours(hours);
+    }
+  }
+
+  Future<void> _offerHours(DangerHours hours) => _offer(
+    Alert.dangerHours,
+    title: 'Want a heads-up?',
+    message:
+        'At least half of your hard moments come between ${hours.from} and '
+        '${hours.until}. Resolve can send a silent notification shortly '
+        'before. This was worked out on your phone and stays there.',
+    yes: 'Yes, remind me',
+  );
+
+  Future<void> _offer(
+    Alert alert, {
+    required String title,
+    required String message,
+    required String yes,
+  }) async {
+    // Never in front of a celebration, or of craving mode opened from the
+    // widget. There will be another time.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final accepted = await showConfirmDialog(
       context,
-      title: 'Hear about your milestones?',
-      message:
-          'Resolve can send one notification when you reach a milestone. '
-          'Nothing else.',
-      confirmLabel: 'Yes, tell me',
+      title: title,
+      message: message,
+      confirmLabel: yes,
       cancelLabel: 'No thanks',
       destructive: false,
     );
-    if (yes) await alerts.requestPermission();
+    await _switch(alert, accepted);
+  }
+
+  /// Switch [alert] on or off. Returns false when Android doesn't allow it.
+  Future<bool> _switch(Alert alert, bool on) async {
+    final alerts = NotificationService.instance;
+    var allowed = true;
+    if (on) {
+      allowed = await alerts.turnOn(alert);
+    } else {
+      await alerts.turnOff(alert);
+    }
+    if (!allowed) {
+      _toast('Allow notifications in Android settings first.');
+    }
+    await widget.store.syncAlerts();
+    await _readHours();
+    return allowed;
   }
 
   Future<void> _openMenu() async {
@@ -194,13 +259,31 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _openSettings() async {
-    final alertsOn = await NotificationService.instance.isAllowed();
+    final alerts = NotificationService.instance;
+    final milestonesOn = await alerts.isOn(Alert.milestones);
+    final hoursOn = await alerts.isOn(Alert.dangerHours);
     if (!mounted) return;
-    final action = await showSettingsMenu(context, alertsOn: alertsOn);
+    final action = await showSettingsMenu(
+      context,
+      milestonesOn: milestonesOn,
+      dangerHoursOn: hoursOn,
+    );
     if (!mounted) return;
     switch (action) {
-      case SettingsAction.alerts:
-        await _changeAlerts(alertsOn);
+      case SettingsAction.milestones:
+        if (await _switch(Alert.milestones, !milestonesOn)) {
+          _toast('Milestone alerts are ${milestonesOn ? 'off' : 'on'}.');
+        }
+      case SettingsAction.dangerHours:
+        final hours = widget.store.dangerHours;
+        if (hoursOn) {
+          await _switch(Alert.dangerHours, false);
+          _toast('The heads-up is off.');
+        } else if (hours != null) {
+          await _offerHours(hours);
+        } else {
+          _toast('No clear pattern yet. Keep logging cravings.');
+        }
       case SettingsAction.newHabit:
         _push(CreateScreen(store: widget.store));
       case SettingsAction.saveBackup:
@@ -214,20 +297,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _push(Widget screen) =>
       Navigator.of(context).push(SlideUpRoute(child: screen));
-
-  Future<void> _changeAlerts(bool on) async {
-    if (on) {
-      _toast('To turn alerts off, use the Resolve page in Android settings.');
-      return;
-    }
-    final allowed = await NotificationService.instance.requestPermission();
-    _toast(
-      allowed
-          ? 'Milestone alerts are on.'
-          : 'Android is blocking alerts. Allow notifications for Resolve in '
-                'Android settings.',
-    );
-  }
 
   Future<void> _saveBackup() async {
     try {
@@ -275,9 +344,13 @@ class _HomeScreenState extends State<HomeScreen>
     if (_finished case final finished?) {
       return liveReading(finished.streak, () => finished.record);
     }
+    final hours = _hours;
     return liveReading(
       Streak.since(store.habit.startedAt),
       store.cleanDays,
+      hardUntil: hours != null && hours.contains(DateTime.now())
+          ? hours.until
+          : null,
     );
   }
 

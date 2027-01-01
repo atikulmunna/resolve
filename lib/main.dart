@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
 import 'app.dart';
-import 'core/notifications.dart';
 import 'core/widget_bridge.dart';
 import 'data/habit_store.dart';
 import 'data/streak_storage.dart';
@@ -35,7 +34,7 @@ Future<void> main() async {
 
   if (store.isConfigured) {
     // Neither of these may hold up the first frame.
-    unawaited(NotificationService.instance.syncMilestones(store.habit));
+    unawaited(store.syncAlerts());
     unawaited(WidgetBridge.save(store.habit));
   }
 

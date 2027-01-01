@@ -22,8 +22,13 @@ typedef Reading = ({
 });
 
 /// What Home says about the live streak. [record] is only read on a streak's
-/// first day, when the earlier days matter most.
-Reading liveReading(Streak streak, CleanDays Function() record) {
+/// first day, when the earlier days matter most. [hardUntil] is when the danger
+/// hours end, while they last.
+Reading liveReading(
+  Streak streak,
+  CleanDays Function() record, {
+  String? hardUntil,
+}) {
   final days = streak.days;
   final left =
       const Duration(days: 1) -
@@ -33,6 +38,8 @@ Reading liveReading(Streak streak, CleanDays Function() record) {
   final String note;
   if (whole != null && whole.clean > 0) {
     note = 'Still $whole days clean.';
+  } else if (hardUntil != null) {
+    note = 'Often a hard stretch, until $hardUntil.';
   } else if (whole != null && whole.total == 0) {
     note = 'Your first ring $closes';
   } else {

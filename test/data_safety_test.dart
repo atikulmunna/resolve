@@ -25,7 +25,9 @@ void _phoneSize(WidgetTester tester) {
 
 Future<HabitStore> _submitNewHabit(WidgetTester tester) async {
   _phoneSize(tester);
-  fakeNotifications(); // Settings shows whether alerts are on
+  // Settings shows which alerts are on.
+  fakeNotifications();
+  SharedPreferences.setMockInitialValues({});
   final store = HabitStore.sample();
   await tester.pumpWidget(ResolveApp(store: store));
   await _advance(tester);
