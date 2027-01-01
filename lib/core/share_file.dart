@@ -13,11 +13,16 @@ Future<void> shareFile({
 }) async {
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/$name');
-  await file.writeAsBytes(bytes);
-  await SharePlus.instance.share(
-    ShareParams(
-      files: [XFile(file.path, mimeType: mimeType)],
-      subject: subject,
-    ),
-  );
+  try {
+    await file.writeAsBytes(bytes);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: mimeType)],
+        subject: subject,
+      ),
+    );
+  } finally {
+    // The plugin hands out its own copy and replaces that one next time.
+    if (file.existsSync()) file.deleteSync();
+  }
 }

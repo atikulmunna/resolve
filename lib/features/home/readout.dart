@@ -33,7 +33,7 @@ Reading liveReading(
   final left =
       const Duration(days: 1) -
       Duration(milliseconds: streak.elapsedMs % Duration.millisecondsPerDay);
-  final closes = 'closes in ${left.inHours} h ${left.inMinutes % 60} min.';
+  final closes = 'closes in ${Fmt.hours(left)}.';
   final whole = days == 0 ? record() : null;
   final String note;
   if (whole != null && whole.clean > 0) {

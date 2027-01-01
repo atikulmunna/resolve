@@ -16,6 +16,7 @@ import 'package:resolve/features/home/rings/tree_painter.dart';
 import 'package:resolve/features/home/rings/tree_view.dart';
 import 'package:resolve/models/craving.dart';
 import 'package:resolve/models/mood.dart';
+import 'package:resolve/widgets/toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_notifications.dart';
@@ -237,6 +238,23 @@ void main() {
     });
   });
 
+  testWidgets('a choice can be felt', (tester) async {
+    final felt = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    await _open(tester);
+    await _tap(tester, find.text('It passed'));
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await _tap(tester, find.text('Bored'));
+    await _tap(tester, find.bySemanticsLabel('4 of 5, Intense'));
+    expect(felt, List.filled(2, 'HapticFeedbackType.selectionClick'));
+  });
+
   testWidgets('breathing starts at once, and beating it is saved at once', (
     tester,
   ) async {
@@ -290,6 +308,22 @@ void main() {
     expect(flare(), inExclusiveRange(.2, .8));
     await _advance(tester, 2000);
     expect(flare(), 1);
+  });
+
+  testWidgets('an older Undo cannot take the new craving away', (tester) async {
+    final store = await _open(tester);
+    await tester.binding.handlePopRoute();
+    await _advance(tester);
+    final before = store.snapshot;
+    showToast(
+      ScaffoldMessenger.of(tester.element(find.byType(HomeScreen))),
+      'Letter removed.',
+      onUndo: () => store.restore(before),
+    );
+    await _advance(tester);
+    expect(find.text('Undo'), findsOneWidget);
+    await _tap(tester, find.text("I'm having a craving"));
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('closing it saves nothing', (tester) async {

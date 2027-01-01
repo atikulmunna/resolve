@@ -54,7 +54,7 @@ class NotificationService {
   /// Android may deliver up to an hour late to save battery.
   static const Duration _headStart = Duration(minutes: 30);
 
-  /// Above every milestone, whose ids are their days.
+  /// Milestones have their days as ids: up to 365, then whole years.
   static const int _firstHoursId = 1000;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin

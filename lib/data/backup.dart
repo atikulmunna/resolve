@@ -68,6 +68,9 @@ class Backup {
     // filtering on a .json extension, so we validate the content ourselves.
     final picked = await FilePicker.pickFile();
     if (picked == null) return null;
-    return decode(utf8.decode(await picked.readAsBytes()));
+    // Pictures and the like aren't text. Let [decode] explain that.
+    return decode(
+      utf8.decode(await picked.readAsBytes(), allowMalformed: true),
+    );
   }
 }

@@ -17,6 +17,7 @@ class MilestoneGrid extends StatelessWidget {
     required this.seed,
     required this.streak,
     required this.best,
+    required this.kept,
     required this.onOpen,
   });
 
@@ -26,10 +27,12 @@ class MilestoneGrid extends StatelessWidget {
   /// The longest streak ever, in days.
   final int best;
 
-  /// Called for one that was reached.
-  final ValueChanged<Milestone> onOpen;
+  /// The longest try still in the log, in days. A best streak can outlive its
+  /// own entry, and then there is no ring to look back at.
+  final int kept;
 
-  static const int _columns = 3;
+  /// Called for one that can be looked back at.
+  final ValueChanged<Milestone> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -42,30 +45,39 @@ class MilestoneGrid extends StatelessWidget {
         : m.days == next.days
         ? _State.next
         : _State.ahead;
-    return Column(
-      children: [
-        for (var i = 0; i < all.length; i += _columns)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var j = i; j < i + _columns; j++)
-                Expanded(
-                  child: j < all.length
-                      ? _Mark(
-                          seed: seed,
-                          milestone: all[j],
-                          state: stateOf(all[j]),
-                          part:
-                              streak.inMinutes /
-                              (next.days * Duration.minutesPerDay),
-                          isNext: all[j].days == next.days,
-                          onOpen: onOpen,
-                        )
-                      : const SizedBox(),
-                ),
-            ],
-          ),
-      ],
+    final text = MediaQuery.textScalerOf(context).scale(_Mark.textSize);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Two with very large text, or "months" wouldn't fit on one line.
+        final columns = (box.maxWidth / (text * 3.6 + 8)).floor().clamp(2, 3);
+        return Column(
+          children: [
+            for (var i = 0; i < all.length; i += columns)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var j = i; j < i + columns; j++)
+                    Expanded(
+                      child: j < all.length
+                          ? _Mark(
+                              seed: seed,
+                              milestone: all[j],
+                              state: stateOf(all[j]),
+                              part:
+                                  streak.inMinutes /
+                                  (next.days * Duration.minutesPerDay),
+                              isNext: all[j].days == next.days,
+                              onOpen: all[j].days <= kept
+                                  ? () => onOpen(all[j])
+                                  : null,
+                            )
+                          : const SizedBox(),
+                    ),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -87,11 +99,12 @@ class _Mark extends StatelessWidget {
   /// How far the streak is towards the next milestone, 0..1.
   final double part;
   final bool isNext;
-  final ValueChanged<Milestone> onOpen;
+  final VoidCallback? onOpen;
+
+  static const double textSize = 14;
 
   @override
   Widget build(BuildContext context) {
-    final done = state == _State.reached || state == _State.before;
     final (:number, :name) = switch (state) {
       _State.reached => (number: AppColors.textHi, name: AppColors.textHi),
       _State.before || _State.next => (
@@ -104,7 +117,7 @@ class _Mark extends StatelessWidget {
       ),
     };
     return Semantics(
-      button: done,
+      button: onOpen != null,
       label:
           '${milestone.name}, ${switch (state) {
             _State.reached => 'reached',
@@ -112,10 +125,12 @@ class _Mark extends StatelessWidget {
             _State.next => 'next',
             _State.ahead => 'not reached yet',
           }}',
+      container: true,
+      onTap: onOpen,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
-        onTap: done ? () => onOpen(milestone) : null,
+        onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           child: Column(
@@ -149,7 +164,7 @@ class _Mark extends StatelessWidget {
               Text(
                 milestone.name,
                 textAlign: TextAlign.center,
-                style: AppType.groteskStyle(size: 14, color: name),
+                style: AppType.groteskStyle(size: textSize, color: name),
               ),
             ],
           ),

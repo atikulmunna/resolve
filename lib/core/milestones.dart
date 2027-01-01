@@ -9,7 +9,7 @@ class Milestone {
   /// never names the habit, a craving or a relapse.
   final String words;
 
-  /// The first year. The Android widget has the same list.
+  /// The first year.
   static const List<Milestone> firstYear = [
     Milestone(1, 'One day', 'A whole day, and a ring that stays.'),
     Milestone(3, 'Three days', 'Three in a row, each one on its own.'),

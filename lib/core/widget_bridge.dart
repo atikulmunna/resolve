@@ -76,6 +76,7 @@ abstract final class WidgetBridge {
     data.relapses.length,
     data.relapses.fold(0, (sum, r) => sum + r.reachedMs),
     data.cravings.length,
+    data.cravings.fold(0, (sum, c) => sum + (c.strength ?? 0)),
     Streak.since(data.habit.startedAt, now: now).days,
     ahead,
   ].join('_');

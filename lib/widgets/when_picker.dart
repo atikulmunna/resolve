@@ -86,7 +86,7 @@ class _WhenPickerState extends State<WhenPicker> {
     }
     final problem = picked.isAfter(DateTime.now())
         ? "That hasn't happened yet. Pick an earlier time."
-        : picked.isAfter(latest)
+        : widget.latest != null && picked.isAfter(latest)
         ? widget.tooLate
         : picked.isBefore(earliest)
         ? widget.tooEarly

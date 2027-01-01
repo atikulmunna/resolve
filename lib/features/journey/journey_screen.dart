@@ -97,6 +97,12 @@ class JourneyScreen extends StatelessWidget {
                 seed: store.habit.treeSeed,
                 streak: streak.elapsed,
                 best: Duration(milliseconds: best).inDays,
+                kept: Duration(
+                  milliseconds: relapses.fold(
+                    streak.elapsedMs,
+                    (most, r) => math.max(most, r.reachedMs),
+                  ),
+                ).inDays,
                 onOpen: (m) => showMilestone(context, store, m, reached: false),
               ),
               ..._hardHours(context),

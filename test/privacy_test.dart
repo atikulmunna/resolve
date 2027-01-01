@@ -16,6 +16,7 @@ import 'package:resolve/models/craving.dart';
 import 'package:resolve/models/habit.dart';
 import 'package:resolve/models/letter.dart';
 import 'package:resolve/models/snapshot.dart';
+import 'package:resolve/widgets/toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_notifications.dart';
@@ -36,12 +37,22 @@ class _FakePhone {
       };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') closed++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
   }
 
   bool screenLock = true;
   bool knowsPin = true;
   bool discreet = false;
   final calls = <(String, Object?)>[];
+
+  /// How often the app closed itself.
+  int closed = 0;
 
   int count(String method) => calls.where((c) => c.$1 == method).length;
 }
@@ -50,7 +61,7 @@ const _name = 'No secrets';
 const _why = 'My private reason';
 const _letter = 'Words for my eyes only';
 
-Snapshot _data({int days = 41, int cravings = 2}) {
+Snapshot _data({int days = 41, int cravings = 2, int strength = 3}) {
   final start = DateTime.now().toUtc().subtract(Duration(days: days, hours: 3));
   return Snapshot(
     Habit(
@@ -68,7 +79,7 @@ Snapshot _data({int days = 41, int cravings = 2}) {
           habitId: 'h',
           at: start.add(Duration(hours: 30 * i + 5)),
           lastedMs: 240000,
-          strength: 3,
+          strength: strength,
           trigger: Trigger.bored,
         ),
     ],
@@ -189,6 +200,37 @@ void main() {
       await _tap(tester, find.text('Unlock'));
       expect(find.byType(LockScreen), findsNothing);
       expect(find.byType(HomeScreen), findsOneWidget);
+      expect(phone.closed, 0, reason: 'unlocking must not leave the app');
+    });
+
+    testWidgets('lets the back button leave the app, not pass it', (
+      tester,
+    ) async {
+      final phone = _FakePhone();
+      await _open(tester, locked: true);
+      phone.knowsPin = false;
+      await _leaveFor(tester, const Duration(minutes: 5));
+      await _advance(tester);
+      await tester.binding.handlePopRoute();
+      await _advance(tester);
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(phone.closed, 1);
+    });
+
+    testWidgets('takes an open message away', (tester) async {
+      final phone = _FakePhone();
+      await _open(tester, locked: true);
+      showToast(
+        ScaffoldMessenger.of(tester.element(find.byType(HomeScreen))),
+        'Letter removed.',
+      );
+      await _advance(tester);
+      expect(find.text('Letter removed.'), findsOneWidget);
+      phone.knowsPin = false;
+      await _leaveFor(tester, const Duration(minutes: 5));
+      await tester.pump();
+      expect(find.text('Letter removed.'), findsNothing);
+      await _advance(tester, 6000);
     });
 
     testWidgets('closes when the clock was set back', (tester) async {
@@ -399,6 +441,11 @@ void main() {
             ),
           ),
         ),
+      );
+      // Stronger cravings are bigger lights.
+      expect(
+        name(data),
+        isNot(name(Snapshot(data.habit, cravings: _data(strength: 5).cravings))),
       );
       expect(name(data), isNot(name(data, ahead: 0)));
       expect(

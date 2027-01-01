@@ -33,6 +33,8 @@ class _ResolveAppState extends State<ResolveApp> {
   /// Nothing behind the lock is built before it was open once.
   late bool _opened = !_lock.isLocked;
 
+  final _messages = GlobalKey<ScaffoldMessengerState>();
+
   /// The lock in front of whatever was open when it closed.
   Route<void>? _closed;
 
@@ -65,6 +67,10 @@ class _ResolveAppState extends State<ResolveApp> {
       _closed = null;
       setState(() => _opened = true);
     } else if (_opened && _closed == null) {
+      // A message would stay readable on top, with its Undo.
+      _messages.currentState
+        ?..clearSnackBars()
+        ..removeCurrentSnackBar();
       // At once: not one frame of what is behind it.
       navigator?.push(
         _closed = PageRouteBuilder(
@@ -84,6 +90,7 @@ class _ResolveAppState extends State<ResolveApp> {
       title: 'Resolve',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
+      scaffoldMessengerKey: _messages,
       theme: AppTheme.dark,
       // First run shows the welcome flow; once a habit exists (created during
       // onboarding, or loaded from storage), the timer's Home is revealed.

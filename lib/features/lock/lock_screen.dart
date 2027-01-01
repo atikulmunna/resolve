@@ -83,8 +83,11 @@ class _LockScreenState extends State<LockScreen> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
-      // Back leaves the app instead of what is behind this.
-      onPopInvokedWithResult: (_, _) => SystemNavigator.pop(),
+      // Back leaves the app instead of showing what is behind this. Unlocking
+      // ends up here too, with the page already gone.
+      onPopInvokedWithResult: (gone, _) {
+        if (!gone) SystemNavigator.pop();
+      },
       child: Scaffold(
         backgroundColor: AppColors.black,
         body: SafeArea(

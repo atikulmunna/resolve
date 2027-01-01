@@ -10,6 +10,7 @@ import 'package:resolve/data/habit_store.dart';
 import 'package:resolve/data/streak_storage.dart';
 import 'package:resolve/features/home/home_screen.dart';
 import 'package:resolve/features/journey/journey_screen.dart';
+import 'package:resolve/features/journey/milestone_grid.dart';
 import 'package:resolve/features/milestone/milestone_screen.dart';
 import 'package:resolve/features/share/share_picture.dart';
 import 'package:resolve/features/share/share_screen.dart';
@@ -261,10 +262,33 @@ void main() {
       expect(find.byType(JourneyScreen), findsOneWidget);
     });
 
+    testWidgets('a best streak whose try was lost still counts, but has no '
+        'ring to look at', (tester) async {
+      final data = _data(9.5, tries: [18]);
+      final lost = Snapshot(
+        data.habit.copyWith(
+          bestStreakMs: const Duration(days: 100).inMilliseconds,
+        ),
+        relapses: data.relapses,
+      );
+      await _show(tester, JourneyScreen(store: await _store(lost)));
+      expect(
+        find.bySemanticsLabel('Two months, reached in an earlier try'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('60'));
+      await _advance(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(MilestoneScreen), findsNothing);
+      await tester.tap(find.text('14'));
+      await _advance(tester);
+      expect(find.byType(MilestoneScreen), findsOneWidget);
+    });
+
     testWidgets('on the very first day', (tester) async {
       final store = await _store(_data(.2));
       await _show(tester, JourneyScreen(store: store));
-      expect(find.textContaining('One day in 19 h'), findsOneWidget);
+      expect(find.textContaining('One day in 19\u00A0h'), findsOneWidget);
       expect(find.text('When it gets hard'), findsNothing);
       expect(find.byIcon(Icons.share_outlined), findsNothing);
       expect(tester.takeException(), isNull);
@@ -334,6 +358,7 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('resolve_test');
       addTearDown(() => dir.deleteSync(recursive: true));
       final shared = <Map<Object?, Object?>>[];
+      var bytes = Uint8List(0);
       final messenger = tester.binding.defaultBinaryMessenger;
       const paths = MethodChannel('plugins.flutter.io/path_provider');
       const share = MethodChannel('dev.fluttercommunity.plus/share');
@@ -341,6 +366,9 @@ void main() {
         ..setMockMethodCallHandler(paths, (_) async => dir.path)
         ..setMockMethodCallHandler(share, (call) async {
           shared.add(call.arguments as Map);
+          bytes = File(
+            ((call.arguments as Map)['paths']! as List).single as String,
+          ).readAsBytesSync();
           return '';
         });
       addTearDown(() {
@@ -381,9 +409,9 @@ void main() {
       );
       final path = (sent['paths']! as List).single as String;
       expect(path, endsWith('/rings.png'));
+      expect(File(path).existsSync(), isFalse, reason: 'no copy stays behind');
 
       // Nothing hides in the file either: only the picture's own parts.
-      final bytes = File(path).readAsBytesSync();
       final parts = <String>{};
       for (var at = 8; at < bytes.length;) {
         final length = ByteData.sublistView(bytes, at, at + 4).getUint32(0);
@@ -396,6 +424,42 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('milestones stand in threes, or in pairs with very large text', (
+    tester,
+  ) async {
+    for (final scale in [1.0, 1.5, 2.0]) {
+      await _show(
+        tester,
+        Scaffold(
+          body: SingleChildScrollView(
+            child: MilestoneGrid(
+              seed: 1,
+              streak: const Duration(days: 41),
+              best: 41,
+              kept: 41,
+              onOpen: (_) {},
+            ),
+          ),
+        ),
+        size: const Size(544, 1136), // a small phone, without the margins
+        dpr: 2,
+        textScale: scale,
+      );
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+      expect(top('One day'), top('Three days'));
+      expect(top('One day') < top('One week'), scale == 2, reason: '$scale');
+      // TalkBack can open what it calls a button.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('One month, reached')),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Two months, next')),
+        isSemantics(isButton: false, hasTapAction: false),
+      );
+    }
   });
 
   testWidgets('everything fits small screens and large text', (tester) async {

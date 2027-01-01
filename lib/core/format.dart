@@ -6,6 +6,9 @@ import 'streak.dart';
 abstract final class Fmt {
   static String _two(int n) => n.toString().padLeft(2, '0');
 
+  /// Keeps a number and its unit on one line.
+  static const String _nb = '\u00A0';
+
   /// "Xd Yh" - compact streak length.
   static String dh(int ms) {
     final d = ms ~/ Duration.millisecondsPerDay;
@@ -16,9 +19,13 @@ abstract final class Fmt {
   /// A streak in words: "45 days", "5 h 12 min".
   static String length(Streak s) {
     if (s.days > 0) return '${s.days} ${s.days == 1 ? 'day' : 'days'}';
-    if (s.hours > 0) return '${s.hours} h ${s.minutes} min';
-    return s.minutes > 0 ? '${s.minutes} min' : 'a few seconds';
+    if (s.hours > 0) return hours(s.elapsed - Duration(days: s.days));
+    return s.minutes > 0 ? '${s.minutes}${_nb}min' : 'a few seconds';
   }
+
+  /// "17 h 47 min", for less than a day.
+  static String hours(Duration d) =>
+      '${d.inHours}${_nb}h ${d.inMinutes % 60}${_nb}min';
 
   static const _months = [
     'January', 'February', 'March', 'April', 'May', 'June', 'July', //
@@ -38,7 +45,7 @@ abstract final class Fmt {
       return '${_two(t.hour)}:$minute';
     }
     final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    return '$hour:$minute ${t.hour < 12 ? 'AM' : 'PM'}';
+    return '$hour:$minute$_nb${t.hour < 12 ? 'AM' : 'PM'}';
   }
 
   /// "18", or "6 PM" when the phone is set to a 12-hour clock.
@@ -46,7 +53,7 @@ abstract final class Fmt {
     if (use24 ?? PlatformDispatcher.instance.alwaysUse24HourFormat) {
       return '$hour';
     }
-    return '${hour % 12 == 0 ? 12 : hour % 12} ${hour < 12 ? 'AM' : 'PM'}';
+    return '${hour % 12 == 0 ? 12 : hour % 12}$_nb${hour < 12 ? 'AM' : 'PM'}';
   }
 
   /// "10 December, 23:40".

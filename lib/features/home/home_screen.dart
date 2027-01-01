@@ -141,8 +141,9 @@ class _HomeScreenState extends State<HomeScreen>
       _readHours();
     } else {
       _clock.stop();
-      // Keep the home-screen widget current for the next time it is seen.
-      widget.store.syncWidget();
+      // Keep the home-screen widget current for the next time it is seen. Only
+      // once: leaving and coming back pass through several states.
+      if (state == AppLifecycleState.paused) widget.store.syncWidget();
     }
   }
 
@@ -305,7 +306,7 @@ class _HomeScreenState extends State<HomeScreen>
     } else if (!await Phone.hasScreenLock()) {
       _toast('Set a screen lock in Android settings first.');
     } else if (await lock.turnOn()) {
-      _toast('App lock is on. You can always breathe without unlocking.');
+      _toast('App lock is on. Breathing stays open.');
     }
   }
 

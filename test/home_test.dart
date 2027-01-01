@@ -42,7 +42,7 @@ void main() {
     expect(find.text('No Social Media'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('days'), findsOneWidget);
-    expect(find.textContaining('Ring 13 closes in 19 h'), findsOneWidget);
+    expect(find.textContaining('Ring 13 closes in 19\u00A0h'), findsOneWidget);
     expect(find.text("I'm having a craving"), findsOneWidget);
   });
 
@@ -154,9 +154,9 @@ void main() {
       return '${Fmt.time(t, use24: true)} ${Fmt.time(t, use24: false)}';
     }
 
-    expect(both(0, 5), '00:05 12:05 AM');
-    expect(both(12, 0), '12:00 12:00 PM');
-    expect(both(23, 40), '23:40 11:40 PM');
+    expect(both(0, 5), '00:05 12:05\u00A0AM');
+    expect(both(12, 0), '12:00 12:00\u00A0PM');
+    expect(both(23, 40), '23:40 11:40\u00A0PM');
   });
 
   test('dates show the year only when it is not this year', () {

@@ -35,6 +35,8 @@ Future<void> showCraving(BuildContext context, HabitStore store) async {
   });
   if (open) return;
 
+  // An Undo still on offer would take the new craving away as well.
+  ScaffoldMessenger.of(context).clearSnackBars();
   final slipped = await navigator.push<bool>(
     PageRouteBuilder(
       settings: const RouteSettings(name: _routeName),
@@ -78,6 +80,8 @@ class _CravingScreenState extends State<CravingScreen>
   );
   final DateTime _openedAt = DateTime.now();
 
+  Timer? _secondTap;
+
   /// A phone forgotten on this screen should still be able to sleep.
   final Timer _sleepAgain = Timer(
     const Duration(minutes: 20),
@@ -111,6 +115,7 @@ class _CravingScreenState extends State<CravingScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sleepAgain.cancel();
+    _secondTap?.cancel();
     Phone.keepAwake(false);
     _clock.dispose();
     super.dispose();
@@ -122,7 +127,7 @@ class _CravingScreenState extends State<CravingScreen>
     if (state == AppLifecycleState.resumed) {
       if (!_clock.isAnimating) _clock.repeat();
     } else {
-      _clock.stop();
+      _stop();
     }
   }
 
@@ -133,17 +138,28 @@ class _CravingScreenState extends State<CravingScreen>
 
   Breath _breath() => Breath.at(_elapsed);
 
-  /// A tap in the hand at every change, so it can be followed with eyes closed.
+  /// A tap in the hand at every change and a second one for holding, so it can
+  /// be followed with eyes closed.
   void _onTick() {
     final phase = _breath().phase;
     if (phase == _phase) return;
     _phase = phase;
     HapticFeedback.lightImpact();
+    if (phase != BreathPhase.hold) return;
+    _secondTap = Timer(
+      const Duration(milliseconds: 160),
+      HapticFeedback.lightImpact,
+    );
+  }
+
+  void _stop() {
+    _clock.stop();
+    _secondTap?.cancel();
   }
 
   void _passed() {
     HapticFeedback.mediumImpact();
-    _clock.stop();
+    _stop();
     Phone.keepAwake(false);
     setState(() {
       _reading = false;
@@ -153,7 +169,7 @@ class _CravingScreenState extends State<CravingScreen>
 
   void _openLetter() {
     HapticFeedback.mediumImpact();
-    _clock.stop();
+    _stop();
     setState(() => _reading = true);
   }
 

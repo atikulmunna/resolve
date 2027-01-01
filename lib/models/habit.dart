@@ -42,16 +42,14 @@ class Habit {
   final Set<int> celebratedMilestones;
 
   Habit copyWith({
-    String? name,
-    String? why,
     DateTime? startedAt,
     int? bestStreakMs,
     Set<int>? celebratedMilestones,
   }) {
     return Habit(
       id: id,
-      name: name ?? this.name,
-      why: why ?? this.why,
+      name: name,
+      why: why,
       startedAt: startedAt ?? this.startedAt,
       treeSeed: treeSeed,
       bestStreakMs: bestStreakMs ?? this.bestStreakMs,

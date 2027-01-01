@@ -23,14 +23,5 @@ class Streak {
   int get minutes => elapsed.inMinutes % 60;
   int get seconds => elapsed.inSeconds % 60;
 
-  /// Fractional day count (for the milestone progress bar).
-  double get fractionalDays => elapsedMs / Duration.millisecondsPerDay;
-
-  /// The 60-second ring fill, 0..1 (SRS §6.2):
-  /// `p = (elapsedMs % 60000) / 60000`.
-  double get ringProgress =>
-      (elapsedMs % Duration.millisecondsPerMinute) /
-      Duration.millisecondsPerMinute;
-
   static String two(int n) => n.toString().padLeft(2, '0');
 }
