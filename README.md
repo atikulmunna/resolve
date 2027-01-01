@@ -1,22 +1,23 @@
 # Resolve
 
-[![Download APK](https://img.shields.io/badge/⬇_Download-APK_v2.0.0-34d399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/atikulmunna/resolve/releases/download/v2.0.0/resolve-v2.0.0.apk)
+[![Download APK](https://img.shields.io/badge/⬇_Download-APK_v2.0.1-34d399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/atikulmunna/resolve/releases/download/v2.0.1/resolve-v2.0.1.apk)
 [![Also on Uptodown](https://img.shields.io/badge/Also_on-Uptodown-3DB5FF?style=for-the-badge&logo=uptodown&logoColor=white)](https://resolve.en.uptodown.com/android)
 
 **Resolve** is a streak timer for quitting one bad habit. From the moment you commit, a live clock counts up, and every clean day adds a ring to your own tree on true AMOLED black. If you relapse, the clock starts again and the tree keeps a scar, but every ring you earned stays. No feeds, no accounts, no noise.
 
 > [!NOTE]
-> Version 2.0.0 is on GitHub first. Until it reaches Uptodown, you get 1.0.0 there, with the earlier glass-dial design.
+> Version 2 is on GitHub first. Until it reaches Uptodown, you get 1.0.0 there, with the earlier glass-dial design.
 
 ## Screenshots
 
 <div align="center">
 <table>
   <tr>
-    <td><img src="assets/home.jpg" width="160" alt="Home: a tree of green rings above a count of 41 days" /></td>
-    <td><img src="assets/craving.jpg" width="160" alt="Craving mode: breathing rings and a countdown" /></td>
-    <td><img src="assets/letter-opened.jpg" width="160" alt="A letter to yourself, opened during a craving" /></td>
-    <td><img src="assets/journey-milestones.jpg" width="160" alt="Journey: 87 of 90 days clean, and the milestones" /></td>
+    <td><img src="assets/home.jpg" width="135" alt="Home: a tree of green rings above a count of 41 days" /></td>
+    <td><img src="assets/craving.jpg" width="135" alt="Craving mode: breathing rings and a countdown" /></td>
+    <td><img src="assets/letter-sealed.jpg" width="135" alt="A sealed letter to yourself: an envelope with a green seal of tree rings" /></td>
+    <td><img src="assets/letter-opened.jpg" width="135" alt="A letter to yourself, opened during a craving" /></td>
+    <td><img src="assets/journey-milestones.jpg" width="135" alt="Journey: 87 of 90 days clean, and the milestones" /></td>
   </tr>
 </table>
 </div>
